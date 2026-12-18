@@ -545,7 +545,9 @@ function render() {
 const FONTS = { word: { B: "font-family:'Khmer OS Battambang';", M: "font-family:'Khmer OS Muol Light';font-weight:normal;" }, pdf: { B: "font-family:Battambang,'Khmer OS Battambang',sans-serif;", M: "font-family:'Khmer OS Muol Light',Moulpali,Moul,serif;font-weight:normal;" } };
 const docCSS = (p, { B, M }) => `${p}{${B}font-size:10pt;color:#000;background:#fff;line-height:1.6}${p} p{margin:0 0 3pt}${p} table{border-collapse:collapse;width:100%}${p} td,${p} th{border:1px solid #7f7f7f;padding:3pt 5pt;font-size:9.5pt;vertical-align:top;${B}}${p} table.sig td{border:none;text-align:center;vertical-align:top;padding:8pt 4pt 0}`;
 const SP = (n) => "&nbsp;".repeat(n);
-function docBody(code, type, lvl, f, created, kind) {
+// PDF annex: the attached photos, two to a page, each with its group and file name.
+const annexHTML = (imgs, M) => imgs.length ? `<div style="page-break-before:always"><p style="${M}font-size:11pt;margin:0 0 6pt">ឧបសម្ព័ន្ធ៖ រូបភាពភ្ជាប់</p>${imgs.map((x, i) => `<div class="pimg" style="margin:0 0 10pt;text-align:center"><img src="${x.src}" style="max-width:100%;max-height:108mm;border:1px solid #bfbfbf"><p style="font-size:9pt;margin:3pt 0 0">រូបទី ${km(i + 1)} · ${esc(x.group)} · ${esc(x.name)}</p></div>`).join("")}</div>` : "";
+function docBody(code, type, lvl, f, created, kind, imgs = []) {
   const { B, M } = FONTS[kind];
   const sec = summary(type, f);
   const title = type === "NP" ? "ទម្រង់ប្រមូលទិន្នន័យ និងកំណត់តម្រូវការ<br>សម្រាប់ការសិក្សាបង្កើតចំណតផែថ្មី" : type === "RN" ? "ទម្រង់កំណត់តម្រូវការ<br>ការងារជួសជុល និងកែលម្អអគារ" : `ទម្រង់កំណត់តម្រូវការ ការងារសាងសង់<br>${LV[lvl].n}`;
@@ -558,7 +560,7 @@ function docBody(code, type, lvl, f, created, kind) {
   <p style="text-align:center;${M}font-size:12pt;margin:10pt 0">${title}</p>
   ${sec.map((s, i) => `<p style="${M}font-size:11pt;margin:10pt 0 4pt"><span style="${B}font-weight:normal">${["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"][i] || i + 1}.</span> ${esc(s.t)}</p><table>${s.items.map(([l, v]) => `<tr><td style="width:32%"><b>${esc(l)}</b></td><td>${esc(v).replace(/\n/g, "<br>")}</td></tr>`).join("")}</table>`).join("")}
   <p style="${M}font-size:11pt;margin:12pt 0 4pt">ការបញ្ជាក់ដែនការងារ</p><p>ភាគីទាំងពីរបានពិនិត្យ និងឯកភាពលើតម្រូវការ និងដែនការងារខាងលើ។ ការស្នើសុំកែប្រែក្រោយការបញ្ជាក់នេះ ត្រូវធ្វើជាលាយលក្ខណ៍អក្សរ ហើយអាចប៉ះពាល់ដល់រយៈពេលសិក្សា។</p>
-  <table class="sig"><tr>${sig("អ្នកស្នើសុំ", "50%")}${sig("ប្រធានអង្គភាពស្ថាបត្យកម្ម", "50%")}</tr></table>`;
+  <table class="sig"><tr>${sig("អ្នកស្នើសុំ", "50%")}${sig("ប្រធានអង្គភាពស្ថាបត្យកម្ម", "50%")}</tr></table>${annexHTML(imgs, M)}`;
 }
 const wordHTML = (code, type, lvl, f, created) => `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>${esc(code)}</title>
   <style>@page{size:21cm 29.7cm;margin:1.25cm 1.8cm 1.25cm 2.8cm}${docCSS("body", FONTS.word)}</style></head><body>${docBody(code, type, lvl, f, created, "word")}</body></html>`;
@@ -580,14 +582,40 @@ const loadPdfLib = () => h2p || (h2p = new Promise((ok, no) => {
   s.onerror = () => { h2p = null; no(new Error("load failed")); };
   document.head.append(s);
 }));
+// The tracking token of a request this browser can open (own, just sent, opened, or team list).
+const tokenFor = (code) => (GV.code === code && GV.token) || (S.sent && S.sent.code === code && S.sent.token) || myCodes().find((x) => x.code === code)?.token || reqs.find((r) => r.code === code)?.token || "";
+// Load an image and shrink it (longest side 1600 px, JPEG) so the PDF stays small.
+const pdfImg = (src) => new Promise((ok) => {
+  const im = new Image();
+  im.onload = () => { try { const s = Math.min(1, 1600 / Math.max(im.naturalWidth, im.naturalHeight)); const c = document.createElement("canvas"); c.width = Math.round(im.naturalWidth * s); c.height = Math.round(im.naturalHeight * s); const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); ok(c.toDataURL("image/jpeg", 0.85)); } catch (e) { ok(""); } };
+  im.onerror = () => ok("");
+  im.src = src;
+});
+async function pdfImages(code, f) {
+  const groups = [["sitePhotos", "រូបភាពទីតាំង"], ["files", "ឯកសារភ្ជាប់"]];
+  const list = groups.flatMap(([k, g]) => fileList(f[k]).filter(isImg).map((x) => ({ ...x, group: g })));
+  const token = GAS ? tokenFor(code) : "";
+  const out = [];
+  for (const x of list) {
+    let src = "";
+    if (!GAS) src = blobUrl(x);
+    else if (/^blob:/.test(THUMBS[x.id] || "")) src = THUMBS[x.id]; // just uploaded from this browser: the original
+    else if (token) { try { const r = await gas("getFile", code, token, x.id); src = `data:${r.type};base64,${r.b64}`; } catch (e) {} }
+    if (!src) src = THUMBS[x.id] || "";
+    const data = src ? await pdfImg(src) : "";
+    if (data) out.push({ src: data, name: x.name, group: x.group });
+  }
+  return out;
+}
 async function pdf(code, type, lvl, f, created) {
   try {
     const lib = await loadPdfLib();
     await Promise.all([document.fonts.load("16px Battambang"), document.fonts.load("16px Moul"), document.fonts.load("16px Moulpali")]).catch(() => {});
+    const imgs = await pdfImages(code, f);
     const box = document.createElement("div");
     box.className = "pdfdoc";
     box.style.width = "100%"; // html2pdf sizes its container to the page's printable width
-    box.innerHTML = `<style>${docCSS(".pdfdoc", FONTS.pdf)}</style>${docBody(code, type, lvl, f, created, "pdf")}`;
+    box.innerHTML = `<style>${docCSS(".pdfdoc", FONTS.pdf)}</style>${docBody(code, type, lvl, f, created, "pdf", imgs)}`;
     // Khmer has no spaces between words; the PDF renderer can't find line breaks and overlaps
     // wrapped lines. Mark word boundaries with zero-width spaces so it wraps like the browser.
     if (window.Intl?.Segmenter) {
@@ -600,7 +628,7 @@ async function pdf(code, type, lvl, f, created) {
       margin: [12.5, 28, 12.5, 18], filename: code + ".pdf",
       image: { type: "jpeg", quality: 0.95 }, html2canvas: { scale: 2, backgroundColor: "#ffffff" },
       jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
-      pagebreak: { mode: ["css", "legacy"], avoid: ["tr", "p"] },
+      pagebreak: { mode: ["css", "legacy"], avoid: ["tr", "p", ".pimg"] },
     }).from(box).toContainer().then(function () {
       // html2pdf centres its container; with a scrollbar the capture shifts and clips the right edge.
       const c = this.prop.container; c.style.margin = "0"; c.style.right = "auto";
