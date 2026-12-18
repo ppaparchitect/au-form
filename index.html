@@ -2,6 +2,7 @@
 <html lang="km">
 <head>
 <meta name="au-api" content="https://script.google.com/macros/s/AKfycbwIBg-VEH12AADcs44cgekXF2y_AD_eJThQrFVoPWefGPPyj58ycr-1kEn8kHuXWwZm/exec">
+<meta name="au-client" content="438357943079-id9l4u50ebad2qb695rj9q1gpsnfdrk1.apps.googleusercontent.com">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ទម្រង់ស្នើសុំទិន្នន័យ និងកំណត់តម្រូវការសម្រាប់ការសិក្សាគម្រោង</title>
@@ -35,6 +36,12 @@ nav{display:flex;gap:6px}
 nav button{background:none;border:0;color:#c9d6ea;padding:12px 18px;border-radius:10px 10px 0 0;min-height:44px}
 nav button[aria-current=true]{background:var(--bg);color:var(--ink);font-weight:700}
 @media(max-width:600px){nav{gap:2px}nav button{padding:10px 10px;font-size:14px;white-space:nowrap}}
+nav .teambtn{margin-left:auto;font-size:14px;opacity:.85}
+nav .teambtn:hover{opacity:1;text-decoration:underline}
+.modal{position:fixed;inset:0;background:rgba(10,20,40,.55);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
+.modal>div{background:var(--card);color:var(--ink);border-radius:14px;padding:22px;max-width:380px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+.modal h2{font-size:18px;margin:0 0 6px}
+.modal #gsi{min-height:44px;margin:14px 0}
 </style>
 <header>
   <div class="wrap">
@@ -49,6 +56,7 @@ nav button[aria-current=true]{background:var(--bg);color:var(--ink);font-weight:
       <button id="tabNew" aria-current="true">ដាក់សំណើថ្មី</button>
       <button id="tabList" aria-current="false"><span id="listLabel">បញ្ជីសំណើ</span> <span id="cnt"></span></button>
       <button id="tabDash" aria-current="false" hidden>ផ្ទាំងសង្ខេប</button>
+      <button id="tabTeam" class="teambtn" hidden>ក្រុមការងារ</button>
     </nav>
   </div>
 </header>
@@ -514,6 +522,11 @@ function render() {
   // Opened as a local file there is no sign-in, so the tab shows with a note that it works on claude.ai.
   const dashOk = admin || (!window.claude && !GAS);
   $("#tabDash").hidden = !dashOk;
+  // GitHub page: team members sign in with Google here; a signed-in member can sign out.
+  const tb = $("#tabTeam");
+  tb.hidden = !(GAPI && GCLIENT && !GRUN);
+  tb.textContent = SESS ? "ចាកចេញ (" + ME + ")" : "ក្រុមការងារ";
+  tb.title = SESS ? "ចាកចេញពីគណនីក្រុម" : "Editor ចូលដោយ Gmail ដើម្បីមើលសំណើទាំងអស់";
   $("#listLabel").textContent = GAS && !admin ? "តាមដានសំណើ" : admin || dbState !== "on" ? "បញ្ជីសំណើ" : "សំណើរបស់ខ្ញុំ";
   if (S.view === "dash" && !dashOk) S.view = "list";
   $("#cnt").textContent = reqs.length ? `(${reqs.filter((r) => +r.status === 0).length} ថ្មី)` : "";
@@ -605,6 +618,11 @@ document.addEventListener("click", async (e) => {
   const d = b.dataset;
   if (b.id === "tabNew") { S.view = "new"; return render(); }
   if (b.id === "tabList") { S.view = "list"; S.detail = null; if (GAS) { GV = {}; if (admin) loadAdmin(); else if (!TRACK.busy) TRACK.rows = null; } return render(); }
+  if (b.id === "tabTeam") {
+    if (SESS) { const s = SESS; teamOff(); gas("teamLogout", s).catch(() => {}); flash("បានចាកចេញ"); }
+    else teamSignIn();
+    return;
+  }
   if (b.id === "tabDash") { S.view = "dash"; S.detail = null; if (GAS) { GV = {}; loadAdmin(); } return render(); }
   if (d.pick) { document.getElementById("file_" + d.pick)?.click(); return; }
   if (d.fdel) {
@@ -673,7 +691,7 @@ document.addEventListener("click", async (e) => {
     b.disabled = true;
     const v = { status: STATUS[+$("#stSel").value], owner: $("#owner").value, note: $("#anote").value };
     try {
-      await gas("setStatus", d.gsavest, JSON.stringify(v));
+      await (SESS ? gas("setStatus", d.gsavest, JSON.stringify(v), SESS) : gas("setStatus", d.gsavest, JSON.stringify(v)));
       Object.assign(GV.data, v);
       const r = reqs.find((x) => x.code === d.gsavest); if (r) Object.assign(r, { status: STATUS.indexOf(v.status), owner: v.owner, note: v.note });
       $("#saved").textContent = "បានរក្សាទុក";
@@ -801,12 +819,57 @@ async function refreshTrack(extra) {
 }
 // Team view: the server recognises the signed-in Gmail (owner or CONFIG.TEAM) and returns every request.
 let adminBusy = false, ME = "";
+// Team session on the GitHub page (from "Sign in with Google"; checked by the server, kept 30 days).
+const GCLIENT = document.querySelector('meta[name="au-client"]')?.content || "";
+const SESS_KEY = "au-team";
+let SESS = "";
+try { SESS = localStorage.getItem(SESS_KEY) || ""; } catch (e) {}
+function setSess(s, email) {
+  SESS = s || ""; ME = email || "";
+  try { if (SESS) localStorage.setItem(SESS_KEY, SESS); else localStorage.removeItem(SESS_KEY); } catch (e) {}
+}
+function teamOn() { admin = true; dbState = "loading"; if (!GV.code) { S.view = "dash"; S.detail = null; } render(); loadAdmin(); }
+function teamOff() { setSess(""); admin = false; reqs = []; GV = {}; S.view = "new"; dbState = "on"; render(); }
+async function teamResume() {
+  if (!SESS) return;
+  try { const r = await gas("teamCheck", SESS); if (r && r.team) { ME = r.email; teamOn(); } else teamOff(); } catch (e) {}
+}
+function loadGsi() {
+  return window.google?.accounts?.id ? Promise.resolve() : new Promise((ok, no) => {
+    const s = document.createElement("script"); s.src = "https://accounts.google.com/gsi/client"; s.async = true;
+    s.onload = ok; s.onerror = no; document.head.appendChild(s);
+  });
+}
+async function teamSignIn() {
+  const m = document.createElement("div"); m.className = "modal"; m.setAttribute("role", "dialog"); m.setAttribute("aria-modal", "true"); m.setAttribute("aria-labelledby", "tmh");
+  m.innerHTML = `<div><h2 id="tmh">ចូលសម្រាប់ក្រុមការងារ</h2><p class="muted" style="margin:0;font-size:14px">សម្រាប់តែ Editor អង្គភាពស្ថាបត្យកម្មប៉ុណ្ណោះ។ សូមជ្រើស Gmail ដែលមានក្នុងបញ្ជីក្រុម។</p><div id="gsi"><span class="muted">កំពុងផ្ទុក…</span></div><p id="tmsg" class="muted" role="status" style="margin:0 0 12px;font-size:14px"></p><div class="bar" style="margin:0;justify-content:flex-end"><button class="btn" id="tmclose">បិទ</button></div></div>`;
+  document.body.appendChild(m);
+  const close = () => { m.remove(); $("#tabTeam")?.focus(); };
+  m.addEventListener("click", (e) => { if (e.target === m || e.target.id === "tmclose") close(); });
+  m.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+  $("#tmclose", m).focus();
+  const msg = (t) => { const p = $("#tmsg", m); if (p) p.textContent = t; };
+  try { await loadGsi(); } catch (e) { msg("មិនអាចភ្ជាប់ Google បានទេ — សូមពិនិត្យអ៊ីនធឺណិត"); return; }
+  google.accounts.id.initialize({
+    client_id: GCLIENT, ux_mode: "popup", auto_select: false,
+    callback: async (res) => {
+      msg("កំពុងពិនិត្យ…");
+      try {
+        const r = await gas("teamLogin", res.credential);
+        if (r && r.team) { setSess(r.sess, r.email); close(); teamOn(); flash("សូមស្វាគមន៍ " + r.email); }
+        else msg((r && r.email ? r.email + " " : "") + "មិនមែនជាសមាជិកក្រុមទេ — អ្នកនៅតែអាចដាក់ និងតាមដានសំណើបានធម្មតា។");
+      } catch (e) { msg("ចូលមិនបាន — សូមសាកម្តងទៀត"); }
+    },
+  });
+  const g = $("#gsi", m); g.innerHTML = "";
+  google.accounts.id.renderButton(g, { theme: "outline", size: "large", text: "signin_with", locale: "km", width: 300 });
+}
 async function loadAdmin() {
   if (!admin || adminBusy) return;
   adminBusy = true;
   try {
-    const rows = await gas("getAll");
-    if (rows === null) { admin = false; dbState = "on"; S.view = "new"; }
+    const rows = await (SESS ? gas("getAll", SESS) : gas("getAll"));
+    if (rows === null) { if (SESS) teamOff(); admin = false; dbState = "on"; S.view = "new"; }
     else { reqs = rows.filter((r) => r && r.code && TYPES[r.type] && r.f).sort((a, b) => b.createdAt - a.createdAt); dbState = "on"; }
   } catch (e) { if (!reqs.length) dbState = "off"; }
   adminBusy = false; render();
@@ -879,7 +942,8 @@ const timer = setTimeout(() => { if (dbState === "loading") { dbState = "off"; r
     const onLoc = (loc) => {
         const p = loc?.parameter || {};
         if (p.code && p.t) openGView(String(p.code).toUpperCase(), String(p.t).toUpperCase());
-        // The team is recognised only on the Apps Script "ក្រុម" link (the stand-alone page is always a requester).
+        // On the GitHub page the team signs in with Google ("ក្រុមការងារ"); on the Apps Script "ក្រុម" link the Gmail is known.
+        if (!GRUN) teamResume();
         if (GRUN) gas("whoAmI").then((w) => {
           ME = (w && w.email) || "";
           if (!w || !w.team) return;
