@@ -690,7 +690,8 @@ document.addEventListener("click", async (e) => {
   if (d.word || d.pdf) {
     const code = d.word || d.pdf;
     const gv = GV.data && GV.data.code === code ? { code, type: GV.data.rec.type, level: GV.data.rec.level, f: GV.data.rec.f, createdAt: GV.data.created } : null;
-    const r = reqs.find((x) => x.code === code) || (S.sent && S.sent.code === code ? S.sent : null) || gv;
+    // The opened request (gv) has the full record with its attachments; the team list keeps a short copy.
+    const r = gv || reqs.find((x) => x.code === code) || (S.sent && S.sent.code === code ? S.sent : null);
     if (!r) return;
     const label = b.textContent; b.disabled = true; if (d.pdf) b.textContent = "កំពុងបង្កើត PDF…";
     await (d.pdf ? pdf : word)(r.code, r.type, r.level, r.f, r.createdAt);
