@@ -433,6 +433,7 @@ function viewNew() {
   if (S.sent) {
     return `<div class="ok card"><h2>បានដាក់សំណើរួចរាល់</h2><p>លេខសំណើ</p><p class="code">${esc(S.sent.code)}</p>
       ${S.sent.token ? `<p>លេខកូដតាមដាន</p><p class="code">${esc(S.sent.token)}</p><p class="muted">សូមកត់ទុកលេខសំណើ និងលេខកូដតាមដាន ដើម្បីតាមដានពីឧបករណ៍ផ្សេង។</p>` : ""}
+      ${S.sent.arch ? `<p class="muted" role="status">${S.sent.arch === "busy" ? "កំពុងរក្សាទុកទម្រង់ PDF និង Word ក្នុង Google Drive…" : S.sent.arch === "ok" ? "✓ ទម្រង់ PDF និង Word ត្រូវបានរក្សាទុកក្នុង Google Drive ជាមួយឯកសារភ្ជាប់" : "មិនបានរក្សាទុកទម្រង់ក្នុង Google Drive ទេ — សំណើរបស់អ្នកបានដាក់រួចហើយ។ អង្គភាពស្ថាបត្យកម្មអាចរក្សាទុកវាពេលក្រោយ។"}</p>` : ""}
       <p class="muted">អង្គភាពស្ថាបត្យកម្មនឹងទាក់ទងអ្នក ដើម្បីបញ្ជាក់ដែនការងារ។ អ្នកអាចតាមដានស្ថានភាពនៅ «${GAS ? "តាមដានសំណើ" : "បញ្ជីសំណើ"}»។</p>
       <div class="bar" style="justify-content:center"><button class="btn navy" data-pdf="${esc(S.sent.code)}">ទាញយក PDF</button><button class="btn navy" data-word="${esc(S.sent.code)}">ទាញយក Word</button><button class="btn pri" data-restart="1">ដាក់សំណើថ្មី</button></div></div>`;
   }
@@ -546,7 +547,18 @@ const FONTS = { word: { B: "font-family:'Khmer OS Battambang';", M: "font-family
 const docCSS = (p, { B, M }) => `${p}{${B}font-size:10pt;color:#000;background:#fff;line-height:1.6}${p} p{margin:0 0 3pt}${p} table{border-collapse:collapse;width:100%}${p} td,${p} th{border:1px solid #7f7f7f;padding:3pt 5pt;font-size:9.5pt;vertical-align:top;${B}}${p} table.sig td{border:none;text-align:center;vertical-align:top;padding:8pt 4pt 0}`;
 const SP = (n) => "&nbsp;".repeat(n);
 // PDF annex: the attached photos, two to a page, each with its group and file name.
-const annexHTML = (imgs, M) => imgs.length ? `<div style="page-break-before:always"><p style="${M}font-size:11pt;margin:0 0 6pt">ឧបសម្ព័ន្ធ៖ រូបភាពភ្ជាប់</p>${imgs.map((x, i) => `<div class="pimg" style="margin:0 0 10pt;text-align:center"><img src="${x.src}" style="max-width:100%;max-height:108mm;border:1px solid #bfbfbf"><p style="font-size:9pt;margin:3pt 0 0">រូបទី ${km(i + 1)} · ${esc(x.group)} · ${esc(x.name)}</p></div>`).join("")}</div>` : "";
+// In Word each picture gets a fixed size (max 15 × 10 cm at 96 dpi) and points at its part in the .doc file.
+// Word: plain paragraphs only (wrappers with page-break rules make Word put each picture on its own page).
+const annexHTML = (imgs, M, kind) => {
+  if (!imgs.length) return "";
+  const cap = (x, i) => `រូបទី ${km(i + 1)} · ${esc(x.group)} · ${esc(x.name)}`;
+  if (kind === "word") return `<p style="${M}font-size:11pt;margin:0 0 6pt;page-break-before:always">ឧបសម្ព័ន្ធ៖ រូបភាពភ្ជាប់</p>${imgs.map((x, i) => {
+    const s = Math.min(1, 567 / x.w, 340 / x.h);
+    return `<p style="text-align:center;margin:0 0 12pt"><img src="${WORDIMG}${i + 1}.jpg" width="${Math.round(x.w * s)}" height="${Math.round(x.h * s)}"><br><span style="font-size:9pt">${cap(x, i)}</span></p>`;
+  }).join("")}`;
+  return `<div style="page-break-before:always"><p style="${M}font-size:11pt;margin:0 0 6pt">ឧបសម្ព័ន្ធ៖ រូបភាពភ្ជាប់</p>${imgs.map((x, i) => `<div class="pimg" style="margin:0 0 10pt;text-align:center"><img src="${x.src}" style="max-width:100%;max-height:108mm;border:1px solid #bfbfbf"><p style="font-size:9pt;margin:3pt 0 0">${cap(x, i)}</p></div>`).join("")}</div>`;
+};
+const WORDIMG = "file:///C:/au-form/image";
 function docBody(code, type, lvl, f, created, kind, imgs = []) {
   const { B, M } = FONTS[kind];
   const sec = summary(type, f);
@@ -560,10 +572,20 @@ function docBody(code, type, lvl, f, created, kind, imgs = []) {
   <p style="text-align:center;${M}font-size:12pt;margin:10pt 0">${title}</p>
   ${sec.map((s, i) => `<p style="${M}font-size:11pt;margin:10pt 0 4pt"><span style="${B}font-weight:normal">${["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"][i] || i + 1}.</span> ${esc(s.t)}</p><table>${s.items.map(([l, v]) => `<tr><td style="width:32%"><b>${esc(l)}</b></td><td>${esc(v).replace(/\n/g, "<br>")}</td></tr>`).join("")}</table>`).join("")}
   <p style="${M}font-size:11pt;margin:12pt 0 4pt">ការបញ្ជាក់ដែនការងារ</p><p>ភាគីទាំងពីរបានពិនិត្យ និងឯកភាពលើតម្រូវការ និងដែនការងារខាងលើ។ ការស្នើសុំកែប្រែក្រោយការបញ្ជាក់នេះ ត្រូវធ្វើជាលាយលក្ខណ៍អក្សរ ហើយអាចប៉ះពាល់ដល់រយៈពេលសិក្សា។</p>
-  <table class="sig"><tr>${sig("អ្នកស្នើសុំ", "50%")}${sig("ប្រធានអង្គភាពស្ថាបត្យកម្ម", "50%")}</tr></table>${annexHTML(imgs, M)}`;
+  <table class="sig"><tr>${sig("អ្នកស្នើសុំ", "50%")}${sig("ប្រធានអង្គភាពស្ថាបត្យកម្ម", "50%")}</tr></table>${annexHTML(imgs, M, kind)}`;
 }
-const wordHTML = (code, type, lvl, f, created) => `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>${esc(code)}</title>
-  <style>@page{size:21cm 29.7cm;margin:1.25cm 1.8cm 1.25cm 2.8cm}${docCSS("body", FONTS.word)}</style></head><body>${docBody(code, type, lvl, f, created, "word")}</body></html>`;
+const wordHTML = (code, type, lvl, f, created, imgs = []) => `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>${esc(code)}</title>
+  <style>@page{size:21cm 29.7cm;margin:1.25cm 1.8cm 1.25cm 2.8cm}${docCSS("body", FONTS.word)}</style></head><body>${docBody(code, type, lvl, f, created, "word", imgs)}</body></html>`;
+// Word file with pictures: a single-file web page (MIME HTML) that Word opens as a .doc, each picture a part of it.
+const b64utf8 = (s) => { const u = new TextEncoder().encode(s); let b = ""; for (let i = 0; i < u.length; i += 0x8000) b += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(b); };
+const wrap76 = (s) => s.replace(/.{1,76}/g, "$&\r\n");
+function wordMHT(code, type, lvl, f, created, imgs) {
+  const B = "----=_AU_FORM_PART", parts = [
+    `--${B}\r\nContent-Type: text/html; charset="utf-8"\r\nContent-Transfer-Encoding: base64\r\nContent-Location: file:///C:/au-form/doc.htm\r\n\r\n${wrap76(b64utf8(wordHTML(code, type, lvl, f, created, imgs)))}`,
+    ...imgs.map((x, i) => `--${B}\r\nContent-Type: image/jpeg\r\nContent-Transfer-Encoding: base64\r\nContent-Location: ${WORDIMG}${i + 1}.jpg\r\n\r\n${wrap76(x.src.split(",")[1])}`),
+  ];
+  return `MIME-Version: 1.0\r\nContent-Type: multipart/related; boundary="${B}"; type="text/html"\r\n\r\n${parts.join("\r\n")}\r\n--${B}--\r\n`;
+}
 async function saveBlob(blob, filename) {
   const dl = downloads || (await window.claude?.use?.("downloads")?.catch?.(() => null));
   if (dl) { try { await dl.save({ filename, data: blob }); } catch (e) { flash("មិនបានទាញយកទេ"); } return; }
@@ -573,7 +595,13 @@ async function saveBlob(blob, filename) {
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   } catch (e) { flash("មិនបានទាញយកទេ"); }
 }
-const word = (code, type, lvl, f, created) => saveBlob(new Blob(["\ufeff" + wordHTML(code, type, lvl, f, created)], { type: "application/msword" }), code + ".doc");
+async function wordBlob(code, type, lvl, f, created) {
+  const imgs = await docImages(code, f);
+  return imgs.length ? new Blob([wordMHT(code, type, lvl, f, created, imgs)], { type: "application/msword" }) : new Blob(["\ufeff" + wordHTML(code, type, lvl, f, created)], { type: "application/msword" });
+}
+async function word(code, type, lvl, f, created) {
+  try { await saveBlob(await wordBlob(code, type, lvl, f, created), code + ".doc"); } catch (e) { flash("មិនអាចបង្កើតឯកសារ Word បានទេ"); }
+}
 let h2p = null;
 const loadPdfLib = () => h2p || (h2p = new Promise((ok, no) => {
   const s = document.createElement("script");
@@ -584,13 +612,22 @@ const loadPdfLib = () => h2p || (h2p = new Promise((ok, no) => {
 }));
 // The tracking token of a request this browser can open (own, just sent, opened, or team list).
 const tokenFor = (code) => (GV.code === code && GV.token) || (S.sent && S.sent.code === code && S.sent.token) || myCodes().find((x) => x.code === code)?.token || reqs.find((r) => r.code === code)?.token || "";
-// Load an image and shrink it (longest side 1600 px, JPEG) so the PDF stays small.
+// Load an image and shrink it (longest side 1600 px, JPEG) so the PDF and Word files stay small.
 const pdfImg = (src) => new Promise((ok) => {
   const im = new Image();
-  im.onload = () => { try { const s = Math.min(1, 1600 / Math.max(im.naturalWidth, im.naturalHeight)); const c = document.createElement("canvas"); c.width = Math.round(im.naturalWidth * s); c.height = Math.round(im.naturalHeight * s); const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); ok(c.toDataURL("image/jpeg", 0.85)); } catch (e) { ok(""); } };
-  im.onerror = () => ok("");
+  im.onload = () => { try { const s = Math.min(1, 1600 / Math.max(im.naturalWidth, im.naturalHeight)); const c = document.createElement("canvas"); c.width = Math.round(im.naturalWidth * s); c.height = Math.round(im.naturalHeight * s); const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); ok({ src: c.toDataURL("image/jpeg", 0.85), w: c.width, h: c.height }); } catch (e) { ok(null); } };
+  im.onerror = () => ok(null);
   im.src = src;
 });
+// The last request's pictures are kept, so its PDF and Word file don't fetch them twice.
+let IMGCACHE = { key: "", imgs: [] };
+async function docImages(code, f) {
+  const key = code + "|" + [...fileList(f.sitePhotos), ...fileList(f.files)].map((x) => x.id).join(",");
+  if (IMGCACHE.key === key) return IMGCACHE.imgs;
+  const imgs = await pdfImages(code, f);
+  IMGCACHE = { key, imgs };
+  return imgs;
+}
 async function pdfImages(code, f) {
   const groups = [["sitePhotos", "រូបភាពទីតាំង"], ["files", "ឯកសារភ្ជាប់"]];
   const list = groups.flatMap(([k, g]) => fileList(f[k]).filter(isImg).map((x) => ({ ...x, group: g })));
@@ -602,16 +639,30 @@ async function pdfImages(code, f) {
     else if (/^blob:/.test(THUMBS[x.id] || "")) src = THUMBS[x.id]; // just uploaded from this browser: the original
     else if (token) { try { const r = await gas("getFile", code, token, x.id); src = `data:${r.type};base64,${r.b64}`; } catch (e) {} }
     if (!src) src = THUMBS[x.id] || "";
-    const data = src ? await pdfImg(src) : "";
-    if (data) out.push({ src: data, name: x.name, group: x.group });
+    const im = src ? await pdfImg(src) : null;
+    if (im) out.push({ ...im, name: x.name, group: x.group });
   }
   return out;
 }
 async function pdf(code, type, lvl, f, created) {
-  try {
+  try { await saveBlob(await pdfBlob(code, type, lvl, f, created), code + ".pdf"); }
+  catch (e) { flash("មិនអាចបង្កើត PDF បានទេ — សូមពិនិត្យការភ្ជាប់អ៊ីនធឺណិត ឬទាញយក Word ជំនួសវិញ"); }
+}
+// Google mode: put the request's PDF and Word file in its Google Drive folder (replacing older copies).
+const toB64 = (blob) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = no; r.readAsDataURL(blob); });
+async function archiveDocs(r) {
+  const token = tokenFor(r.code);
+  if (!GAS || !token) return false;
+  const pdfB = await pdfBlob(r.code, r.type, r.level, r.f, r.createdAt);
+  await gas("saveDoc", r.code, token, "pdf", await toB64(pdfB));
+  const docB = await wordBlob(r.code, r.type, r.level, r.f, r.createdAt);
+  await gas("saveDoc", r.code, token, "doc", await toB64(docB));
+  return true;
+}
+async function pdfBlob(code, type, lvl, f, created) {
     const lib = await loadPdfLib();
     await Promise.all([document.fonts.load("16px Battambang"), document.fonts.load("16px Moul"), document.fonts.load("16px Moulpali")]).catch(() => {});
-    const imgs = await pdfImages(code, f);
+    const imgs = await docImages(code, f);
     const box = document.createElement("div");
     box.className = "pdfdoc";
     box.style.width = "100%"; // html2pdf sizes its container to the page's printable width
@@ -633,8 +684,7 @@ async function pdf(code, type, lvl, f, created) {
       // html2pdf centres its container; with a scrollbar the capture shifts and clips the right edge.
       const c = this.prop.container; c.style.margin = "0"; c.style.right = "auto";
     }).outputPdf("blob");
-    await saveBlob(blob, code + ".pdf");
-  } catch (e) { flash("មិនអាចបង្កើត PDF បានទេ — សូមពិនិត្យការភ្ជាប់អ៊ីនធឺណិត ឬទាញយក Word ជំនួសវិញ"); }
+    return blob;
 }
 const ONLINE = "https://claude.ai/artifact/7Eb9yyz3tduXHUBhZrozPL";
 const offMsg = (t) => `<div class="alert">${esc(t)} ${window.claude ? "សូមចូលគណនី (sign in) ហើយបើកទំព័រនេះម្តងទៀត។" : `ទំព័រនេះកំពុងបើកជាឯកសារក្នុងកុំព្យូទ័រ មិនមែនលើ claude.ai ទេ។ កំណែអនឡាញ៖ <a href="${ONLINE}" target="_blank" rel="noopener">${ONLINE}</a>`}</div>`;
@@ -693,8 +743,14 @@ document.addEventListener("click", async (e) => {
     // The opened request (gv) has the full record with its attachments; the team list keeps a short copy.
     const r = gv || reqs.find((x) => x.code === code) || (S.sent && S.sent.code === code ? S.sent : null);
     if (!r) return;
-    const label = b.textContent; b.disabled = true; if (d.pdf) b.textContent = "កំពុងបង្កើត PDF…";
+    const label = b.textContent; b.disabled = true; b.textContent = d.pdf ? "កំពុងបង្កើត PDF…" : "កំពុងបង្កើត Word…";
     await (d.pdf ? pdf : word)(r.code, r.type, r.level, r.f, r.createdAt);
+    b.disabled = false; b.textContent = label; return;
+  }
+  if (d.garch && GV.data && GV.data.code === d.garch) {
+    const g = GV.data, label = b.textContent; b.disabled = true; b.textContent = "កំពុងរក្សាទុក…";
+    try { await archiveDocs({ code: g.code, type: g.rec.type, level: g.rec.level, f: g.rec.f, createdAt: g.created }); flash("✓ បានរក្សាទុក PDF និង Word ក្នុង Folder របស់សំណើនេះ"); }
+    catch (e) { flash("មិនបានរក្សាទុកក្នុង Drive ទេ — សូមសាកម្តងទៀត"); }
     b.disabled = false; b.textContent = label; return;
   }
   if (d.gview) { const p = myCodes().find((x) => x.code === d.gview) || (TRACK.extra && TRACK.extra.code === d.gview ? TRACK.extra : null); if (p) openGView(p.code, p.token); return; }
@@ -828,7 +884,10 @@ async function submitGas(lvl) {
     const meta = { prefix: `${TYPES[S.type].code}${S.type === "C" ? lvl : ""}`, typeLabel: typeLabel(rec), terms: termText(S.f) };
     const r = await gas("submit", JSON.stringify({ rec, meta }));
     addMine({ code: r.code, token: r.token });
-    S.sent = { ...rec, code: r.code, token: r.token, status: 0 }; clearDraft(); render(); scrollTo({ top: 0 });
+    S.sent = { ...rec, code: r.code, token: r.token, status: 0, arch: "busy" }; clearDraft(); render(); scrollTo({ top: 0 });
+    // The filled-in form (PDF and Word, with photos) also goes into the request's Google Drive folder.
+    const sent = S.sent;
+    archiveDocs(sent).then((ok) => { sent.arch = ok ? "ok" : "err"; }, () => { sent.arch = "err"; }).then(() => { if (S.sent === sent) render(); });
   } catch (e) {
     if (btn) { btn.disabled = false; btn.textContent = "ដាក់សំណើ"; }
     flash("មិនបានដាក់សំណើទេ — សូមពិនិត្យអ៊ីនធឺណិត ហើយសាកម្តងទៀត ឬទាញយកទម្រង់ Word");
@@ -925,7 +984,7 @@ function viewGDetail() {
     <p class="code" style="margin:0">${esc(g.code)}</p><h2 style="font-size:20px;margin:4px 0">${esc(g.rec.f.name)}</h2><p class="muted" style="margin:0 0 16px">${esc(typeLabel(r))} · ដាក់ស្នើ ${esc(new Date(g.created).toLocaleDateString("km-KH"))}</p>
     ${admin ? `<section class="card"><h2>សម្រាប់អង្គភាពស្ថាបត្យកម្ម</h2><div class="grid"><label class="f"><span>ស្ថានភាព</span><select id="stSel">${STATUS.map((s, i) => `<option value="${i}" ${STATUS.indexOf(g.status) === i ? "selected" : ""}>${s}</option>`).join("")}</select></label>
       <label class="f"><span>អ្នកទទួលបន្ទុក</span><input id="owner" value="${esc(g.owner)}"></label><label class="f wide"><span>កំណត់សម្គាល់ / លេខកូដការងារ T###</span><textarea id="anote">${esc(g.note)}</textarea></label></div>
-      <div class="bar"><span id="saved" class="muted" role="status"></span><button class="btn pri" data-gsavest="${esc(g.code)}">រក្សាទុក</button></div></section>`
+      <div class="bar"><span id="saved" class="muted" role="status"></span><span class="bar" style="margin:0"><button class="btn" data-garch="${esc(g.code)}" title="បង្កើត PDF និង Word (មានរូបភាព) ហើយដាក់ក្នុង Folder របស់សំណើនេះ">រក្សាទុកទម្រង់ក្នុង Drive</button><button class="btn pri" data-gsavest="${esc(g.code)}">រក្សាទុក</button></span></div></section>`
     : `<section class="card"><h2>ស្ថានភាពសំណើ</h2><p style="margin:0 0 8px"><span class="pill st${Math.max(0, STATUS.indexOf(g.status))}">${esc(g.status)}</span></p><dl class="sum"><div><dt>អ្នកទទួលបន្ទុក</dt><dd>${esc(g.owner || "—")}</dd></div><div><dt>កំណត់សម្គាល់</dt><dd>${esc(g.note || "—")}</dd></div></dl></section>`}
     ${g.files && g.files.length ? `<p class="muted" style="font-size:14px;margin:0 0 10px">ចុចលើរូបភាព ឬ PDF ដើម្បីទាញយកឯកសារដើម។</p>` : ""}${sumHTML(r.type, g.rec.f)}`;
 }
