@@ -604,7 +604,19 @@ function render() {
 const FONTS = { word: { B: "font-family:'Khmer OS Battambang';", M: "font-family:'Khmer OS Muol Light';font-weight:normal;" }, pdf: { B: "font-family:'AU Battambang',Battambang,sans-serif;", M: "font-family:'AU Muol Light',Moulpali,Moul,serif;font-weight:normal;" } };
 const docCSS = (p, { B, M }) => `${p}{${B}font-size:11pt;color:#000;background:#fff;line-height:1.6}${p} p{margin:0 0 3pt}${p} table{border-collapse:collapse;width:100%}${p} td,${p} th{border:1px solid #7f7f7f;padding:3pt 5pt;font-size:11pt;vertical-align:top;${B}}${p} b{${M}font-size:9.5pt}${p} table.sig td{border:none;text-align:center;vertical-align:top;padding:8pt 4pt 0}`;
 const SP = (n) => "&nbsp;".repeat(n);
-// PDF annex: the attached photos, two to a page, each with its group and file name.
+// Site photos sit in the table itself, two to a row, equally high and as wide as the cell. Each pair is its own table row, so a page can break between pairs.
+const photoRows = (label, val, ph, kind) => {
+  const W = 390, H = ph.length > 1 ? 200 : 280, td = (s, last, i) => `<td style="${s}${i ? "border-top:none;" : ""}${last ? "" : "border-bottom:none;"}">`;
+  const pairs = []; for (let i = 0; i < ph.length; i += 2) pairs.push(ph.slice(i, i + 2));
+  return pairs.map((p, i) => {
+    const last = i === pairs.length - 1 && !val, h = Math.round(Math.min(H, W / p.reduce((n, x) => n + x.w / x.h, 0)));
+    return `<tr>${td("width:32%;", last, i)}${i ? "&nbsp;" : `<b>${esc(label)}</b>`}</td>${td("", last, i)}${p.map((x) => {
+      const w = Math.round(h * x.w / x.h);
+      return `<img src="${kind === "word" ? `${WORDIMG}${x.no}.jpg` : x.src}" width="${w}" height="${h}" style="width:${w}px;height:${h}px;vertical-align:top">`;
+    }).join("&nbsp;")}</td></tr>`;
+  }).join("") + (val ? `<tr>${td("width:32%;", true, 1)}&nbsp;</td>${td("", true, 1)}${esc(val).replace(/\n/g, "<br>")}</td></tr>` : "");
+};
+// PDF annex: the other attached pictures, two to a page, each with its group and file name.
 // In Word each picture gets a fixed size (max 15 × 10 cm at 96 dpi) and points at its part in the .doc file.
 // Word: plain paragraphs only (wrappers with page-break rules make Word put each picture on its own page).
 const annexHTML = (imgs, M, kind) => {
@@ -612,7 +624,7 @@ const annexHTML = (imgs, M, kind) => {
   const cap = (x, i) => `រូបទី ${km(i + 1)} · ${esc(x.group)} · ${esc(x.name)}`;
   if (kind === "word") return `<p style="${M}font-size:11pt;margin:0 0 6pt;page-break-before:always">ឧបសម្ព័ន្ធ៖ រូបភាពភ្ជាប់</p>${imgs.map((x, i) => {
     const s = Math.min(1, 567 / x.w, 340 / x.h);
-    return `<p style="text-align:center;margin:0 0 12pt"><img src="${WORDIMG}${i + 1}.jpg" width="${Math.round(x.w * s)}" height="${Math.round(x.h * s)}"><br><span style="font-size:11pt">${cap(x, i)}</span></p>`;
+    return `<p style="text-align:center;margin:0 0 12pt"><img src="${WORDIMG}${x.no}.jpg" width="${Math.round(x.w * s)}" height="${Math.round(x.h * s)}"><br><span style="font-size:11pt">${cap(x, i)}</span></p>`;
   }).join("")}`;
   return `<div style="page-break-before:always"><p style="${M}font-size:11pt;margin:0 0 6pt">ឧបសម្ព័ន្ធ៖ រូបភាពភ្ជាប់</p>${imgs.map((x, i) => `<div class="pimg" style="margin:0 0 10pt;text-align:center"><img src="${x.src}" style="max-width:100%;max-height:108mm;border:1px solid #bfbfbf"><p style="font-size:11pt;margin:3pt 0 0">${cap(x, i)}</p></div>`).join("")}</div>`;
 };
@@ -628,9 +640,13 @@ const WORDIMG = "file:///C:/au-form/image";
 function docBody(code, type, lvl, f, created, kind, imgs = []) {
   const { B, M } = FONTS[kind];
   const sec = summary(type, f);
+  imgs = imgs.map((x, i) => ({ ...x, no: i + 1 }));
+  const site = imgs.filter((x) => x.k === "sitePhotos"), annex = imgs.filter((x) => x.k !== "sitePhotos");
+  // Photos that could not be loaded are still listed by name.
+  const lost = fileList(f.sitePhotos).filter((x) => !site.some((y) => y.id === x.id)).map((x) => "• " + x.name).join("\n");
   const title = type === "NP" ? "ទម្រង់ប្រមូលទិន្នន័យ និងកំណត់តម្រូវការ<br>សម្រាប់ការសិក្សាបង្កើតចំណតផែថ្មី" : type === "RN" ? "ទម្រង់កំណត់តម្រូវការ<br>ការងារជួសជុល និងកែលម្អ" : `ទម្រង់កំណត់តម្រូវការ ការងារសាងសង់<br>${lvl === "O" ? "សំណង់ផ្សេងៗ" : LV[lvl].n}`;
   const yr = km(new Date(created || Date.now()).getFullYear());
-  const rows = (items) => (items.length ? `<table>${items.map(([l, v]) => `<tr><td style="width:32%"><b>${esc(l)}</b></td><td>${esc(v).replace(/\n/g, "<br>")}</td></tr>`).join("")}</table>` : "");
+  const rows = (items) => (items.length ? `<table>${items.map(([l, v, fd]) => fd?.k === "sitePhotos" && site.length ? photoRows(l, lost, site, kind) : `<tr><td style="width:32%"><b>${esc(l)}</b></td><td>${esc(v).replace(/\n/g, "<br>")}</td></tr>`).join("")}</table>` : "");
   // The participants table goes right after the project name and location rows.
   const secTable = (all) => {
     const items = all.filter((x) => x[2].t !== "party"); // shown as its own table instead
@@ -646,7 +662,7 @@ function docBody(code, type, lvl, f, created, kind, imgs = []) {
   <p style="text-align:center;${M}font-size:12pt;margin:10pt 0">${title}</p>
   ${sec.map((s, i) => `<div${s.items.length <= 4 ? ' class="part"' : ""}><p style="${M}font-size:11pt;margin:10pt 0 4pt;page-break-after:avoid">${km(i + 1)}. ${esc(s.t)}</p>${secTable(s.items)}</div>`).join("")}
   <p style="${M}font-size:11pt;margin:12pt 0 4pt">ការបញ្ជាក់ដែនការងារ</p><p>ភាគីទាំងពីរបានពិនិត្យ និងឯកភាពលើតម្រូវការ និងដែនការងារខាងលើ។ ការស្នើសុំកែប្រែក្រោយការបញ្ជាក់នេះ ត្រូវធ្វើជាលាយលក្ខណ៍អក្សរ ហើយអាចប៉ះពាល់ដល់រយៈពេលសិក្សា។</p>
-  <table class="sig"><tr>${sig("អ្នកស្នើសុំ", "50%")}${sig("ប្រធានអង្គភាពស្ថាបត្យកម្ម", "50%")}</tr></table>${annexHTML(imgs, M, kind)}`;
+  <table class="sig"><tr>${sig("អ្នកស្នើសុំ", "50%")}${sig("ប្រធានអង្គភាពស្ថាបត្យកម្ម", "50%")}</tr></table>${annexHTML(annex, M, kind)}`;
 }
 const wordHTML = (code, type, lvl, f, created, imgs = []) => `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>${esc(code)}</title>
   <style>@page WordSection1{size:21cm 29.7cm;margin:1.25cm 1.8cm 1.25cm 2.8cm}div.WordSection1{page:WordSection1}${docCSS("body", FONTS.word)}</style></head><body><div class="WordSection1">${docBody(code, type, lvl, f, created, "word", imgs)}</div></body></html>`;
@@ -704,7 +720,7 @@ async function docImages(code, f) {
 }
 async function pdfImages(code, f) {
   const groups = [["sitePhotos", "រូបភាពទីតាំង"], ["files", "ឯកសារភ្ជាប់"]];
-  const list = groups.flatMap(([k, g]) => fileList(f[k]).filter(isImg).map((x) => ({ ...x, group: g })));
+  const list = groups.flatMap(([k, g]) => fileList(f[k]).filter(isImg).map((x) => ({ ...x, group: g, k })));
   const token = GAS ? tokenFor(code) : "";
   const out = [];
   for (const x of list) {
@@ -714,7 +730,7 @@ async function pdfImages(code, f) {
     else if (token) { try { const r = await gas("getFile", code, token, x.id); src = `data:${r.type};base64,${r.b64}`; } catch (e) {} }
     if (!src) src = THUMBS[x.id] || "";
     const im = src ? await pdfImg(src) : null;
-    if (im) out.push({ ...im, name: x.name, group: x.group });
+    if (im) out.push({ ...im, id: x.id, k: x.k, name: x.name, group: x.group });
   }
   return out;
 }
