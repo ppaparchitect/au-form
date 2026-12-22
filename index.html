@@ -13,6 +13,8 @@
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1626);--ink:light-dark(#16202e,#e8edf5);--mut:light-dark(#5b6676,#9aa6b8);--line:light-dark(#d9dfe8,#2a3850);--card:light-dark(#f4f7fb,#14213a);--navy:#1f3864;--blue:light-dark(#376092,#7fa8dc);--teal:light-dark(#007f7f,#3cc7c7);--warn:light-dark(#a15c00,#f0b45a);--chip:light-dark(#e8eef7,#1d2d4a)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+@font-face{font-family:"AU Battambang";src:local("Khmer OS Battambang"),url(https://ppaparchitect.github.io/au-form/KhmerOSbattambang.ttf)}
+@font-face{font-family:"AU Muol Light";src:local("Khmer OS Muol Light"),url(https://ppaparchitect.github.io/au-form/KhmerOSmuollight.ttf)}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 Battambang,"Khmer OS Battambang",system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3{font-family:Moul,"Khmer OS Muol Light",serif;font-weight:400;line-height:1.5;margin:0}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -597,9 +599,10 @@ function render() {
 }
 
 // ---------- Word / PDF export ----------
-// Muol headings stay regular weight; the PDF prefers Khmer OS Muol Light when installed, else Moulpali (a light Muol from Google Fonts).
-const FONTS = { word: { B: "font-family:'Khmer OS Battambang';", M: "font-family:'Khmer OS Muol Light';font-weight:normal;" }, pdf: { B: "font-family:Battambang,'Khmer OS Battambang',sans-serif;", M: "font-family:'Khmer OS Muol Light',Moulpali,Moul,serif;font-weight:normal;" } };
-const docCSS = (p, { B, M }) => `${p}{${B}font-size:10pt;color:#000;background:#fff;line-height:1.6}${p} p{margin:0 0 3pt}${p} table{border-collapse:collapse;width:100%}${p} td,${p} th{border:1px solid #7f7f7f;padding:3pt 5pt;font-size:9.5pt;vertical-align:top;${B}}${p} table.sig td{border:none;text-align:center;vertical-align:top;padding:8pt 4pt 0}`;
+// Body text is Khmer OS Battambang 11 pt; everything emphasised is Khmer OS Muol Light, never bold.
+// The PDF loads both fonts from the website when the device lacks them ("AU …" below); Google Fonts are the last resort.
+const FONTS = { word: { B: "font-family:'Khmer OS Battambang';", M: "font-family:'Khmer OS Muol Light';font-weight:normal;" }, pdf: { B: "font-family:'AU Battambang',Battambang,sans-serif;", M: "font-family:'AU Muol Light',Moulpali,Moul,serif;font-weight:normal;" } };
+const docCSS = (p, { B, M }) => `${p}{${B}font-size:11pt;color:#000;background:#fff;line-height:1.6}${p} p{margin:0 0 3pt}${p} table{border-collapse:collapse;width:100%}${p} td,${p} th{border:1px solid #7f7f7f;padding:3pt 5pt;font-size:11pt;vertical-align:top;${B}}${p} b{${M}font-size:9.5pt}${p} table.sig td{border:none;text-align:center;vertical-align:top;padding:8pt 4pt 0}`;
 const SP = (n) => "&nbsp;".repeat(n);
 // PDF annex: the attached photos, two to a page, each with its group and file name.
 // In Word each picture gets a fixed size (max 15 × 10 cm at 96 dpi) and points at its part in the .doc file.
@@ -609,16 +612,16 @@ const annexHTML = (imgs, M, kind) => {
   const cap = (x, i) => `រូបទី ${km(i + 1)} · ${esc(x.group)} · ${esc(x.name)}`;
   if (kind === "word") return `<p style="${M}font-size:11pt;margin:0 0 6pt;page-break-before:always">ឧបសម្ព័ន្ធ៖ រូបភាពភ្ជាប់</p>${imgs.map((x, i) => {
     const s = Math.min(1, 567 / x.w, 340 / x.h);
-    return `<p style="text-align:center;margin:0 0 12pt"><img src="${WORDIMG}${i + 1}.jpg" width="${Math.round(x.w * s)}" height="${Math.round(x.h * s)}"><br><span style="font-size:9pt">${cap(x, i)}</span></p>`;
+    return `<p style="text-align:center;margin:0 0 12pt"><img src="${WORDIMG}${i + 1}.jpg" width="${Math.round(x.w * s)}" height="${Math.round(x.h * s)}"><br><span style="font-size:11pt">${cap(x, i)}</span></p>`;
   }).join("")}`;
-  return `<div style="page-break-before:always"><p style="${M}font-size:11pt;margin:0 0 6pt">ឧបសម្ព័ន្ធ៖ រូបភាពភ្ជាប់</p>${imgs.map((x, i) => `<div class="pimg" style="margin:0 0 10pt;text-align:center"><img src="${x.src}" style="max-width:100%;max-height:108mm;border:1px solid #bfbfbf"><p style="font-size:9pt;margin:3pt 0 0">${cap(x, i)}</p></div>`).join("")}</div>`;
+  return `<div style="page-break-before:always"><p style="${M}font-size:11pt;margin:0 0 6pt">ឧបសម្ព័ន្ធ៖ រូបភាពភ្ជាប់</p>${imgs.map((x, i) => `<div class="pimg" style="margin:0 0 10pt;text-align:center"><img src="${x.src}" style="max-width:100%;max-height:108mm;border:1px solid #bfbfbf"><p style="font-size:11pt;margin:3pt 0 0">${cap(x, i)}</p></div>`).join("")}</div>`;
 };
 // Participants: the technical team and the construction company. Names typed in the form are filled in; signed by hand.
 const partHTML = (B, M, g) => {
   const T6 = partyOf(g, "t"), C6 = partyOf(g, "c"), co = String(g?.co || "").trim();
-  const cols = [["ឈ្មោះ", 24], ["តួនាទី", 14], ["ហត្ថលេខា", 12]], six = (fn) => [...cols, ...cols].map(fn).join("");
+  const cols = [["ឈ្មោះ", 21], ["តួនាទី", 14], ["ហត្ថលេខា", 15]], six = (fn) => [...cols, ...cols].map(fn).join("");
   const c = "text-align:center;vertical-align:middle;";
-  return `<div class="part"><p style="text-align:center;${M}font-size:11pt;margin:10pt 0 4pt;page-break-after:avoid">ភាគីចូលរួម</p><table><tr><td colspan="3" style="${c}width:50%;${M}">ក្រុមការងារបច្ចេកទេស</td><td colspan="3" style="${c}width:50%;${M}">ក្រុមហ៊ុនសាងសង់${co ? ` <span style="${B}font-weight:normal">${esc(co)}</span>` : ".".repeat(28)}</td></tr><tr>${six(([n, w]) => `<td style="${c}width:${w}%"><b>${n}</b></td>`)}</tr>${Array.from({ length: PMAX }, (_, i) => `<tr style="height:21pt">${[T6[i]?.n, T6[i]?.r, "", C6[i]?.n, C6[i]?.r, ""].map((x, j) => `<td style="width:${cols[j % 3][1]}%;height:21pt">${esc(x) || "&nbsp;"}</td>`).join("")}</tr>`).join("")}</table><p style="margin:0 0 6pt;font-size:4pt">&nbsp;</p></div>`;
+  return `<div class="part"><p style="text-align:center;${M}font-size:11pt;margin:10pt 0 4pt;page-break-after:avoid">ភាគីចូលរួម</p><table><tr><td colspan="3" style="${c}width:50%;${M}font-size:9.5pt">ក្រុមការងារបច្ចេកទេស</td><td colspan="3" style="${c}width:50%;${M}font-size:9.5pt">ក្រុមហ៊ុនសាងសង់${co ? ` <span style="${B}font-weight:normal;font-size:11pt">${esc(co)}</span>` : ".".repeat(28)}</td></tr><tr>${six(([n, w]) => `<td style="${c}width:${w}%"><b>${n}</b></td>`)}</tr>${Array.from({ length: PMAX }, (_, i) => `<tr style="height:21pt">${[T6[i]?.n, T6[i]?.r, "", C6[i]?.n, C6[i]?.r, ""].map((x, j) => `<td style="width:${cols[j % 3][1]}%;height:21pt">${esc(x) || "&nbsp;"}</td>`).join("")}</tr>`).join("")}</table><p style="margin:0 0 6pt;font-size:4pt">&nbsp;</p></div>`;
 };
 const PLACE = ["name", "terms", "termOther", "loc", "map", "sitePhotos"];
 const WORDIMG = "file:///C:/au-form/image";
@@ -635,18 +638,18 @@ function docBody(code, type, lvl, f, created, kind, imgs = []) {
     const n = items.filter((x) => PLACE.includes(x[2].k)).length;
     return rows(items.slice(0, n)) + partHTML(B, M, f.party) + rows(items.slice(n));
   };
-  const sig = (r, w) => `<td style="width:${w}"><div>រាជធានីភ្នំពេញ ថ្ងៃទី${SP(8)}ខែ${SP(10)}ឆ្នាំ${yr}</div><div style="${M}">${r}</div><br><br><br><br></td>`;
-  return `<p style="text-align:right;${B}font-weight:normal;font-size:9pt">${esc(code)}</p>
+  const sig = (r, w) => `<td style="width:${w}"><div>រាជធានីភ្នំពេញ ថ្ងៃទី${SP(8)}ខែ${SP(10)}ឆ្នាំ${yr}</div><div style="${M}font-size:9.5pt">${r}</div><br><br><br><br></td>`;
+  return `<p style="text-align:right;${B}font-weight:normal;font-size:11pt">${esc(code)}</p>
   <p style="text-align:center;${M}font-size:14pt;margin:0">ព្រះរាជាណាចក្រកម្ពុជា</p><p style="text-align:center;${M}font-size:11pt;margin:0">ជាតិ សាសនា ព្រះមហាក្សត្រ</p>
   ${kind === "word" ? `<p style="text-align:center;font-family:Tacteing;font-size:26pt;margin:0">3</p>` : `<p style="text-align:center;margin:0 0 6pt">✦ ✦ ✦</p>`}
   <p style="${M}font-size:11pt;margin:0">កំពង់ផែស្វយ័តភ្នំពេញ</p><p style="${M}font-size:10pt;margin:0">នាយកដ្ឋានវិស្វកម្ម</p><p style="${M}font-size:9pt;margin:0">អង្គភាពស្ថាបត្យកម្ម</p>
   <p style="text-align:center;${M}font-size:12pt;margin:10pt 0">${title}</p>
-  ${sec.map((s, i) => `<div${s.items.length <= 4 ? ' class="part"' : ""}><p style="${M}font-size:11pt;margin:10pt 0 4pt;page-break-after:avoid"><span style="${B}font-weight:normal">${["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"][i] || i + 1}.</span> ${esc(s.t)}</p>${secTable(s.items)}</div>`).join("")}
+  ${sec.map((s, i) => `<div${s.items.length <= 4 ? ' class="part"' : ""}><p style="${M}font-size:11pt;margin:10pt 0 4pt;page-break-after:avoid">${km(i + 1)}. ${esc(s.t)}</p>${secTable(s.items)}</div>`).join("")}
   <p style="${M}font-size:11pt;margin:12pt 0 4pt">ការបញ្ជាក់ដែនការងារ</p><p>ភាគីទាំងពីរបានពិនិត្យ និងឯកភាពលើតម្រូវការ និងដែនការងារខាងលើ។ ការស្នើសុំកែប្រែក្រោយការបញ្ជាក់នេះ ត្រូវធ្វើជាលាយលក្ខណ៍អក្សរ ហើយអាចប៉ះពាល់ដល់រយៈពេលសិក្សា។</p>
   <table class="sig"><tr>${sig("អ្នកស្នើសុំ", "50%")}${sig("ប្រធានអង្គភាពស្ថាបត្យកម្ម", "50%")}</tr></table>${annexHTML(imgs, M, kind)}`;
 }
 const wordHTML = (code, type, lvl, f, created, imgs = []) => `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>${esc(code)}</title>
-  <style>@page{size:21cm 29.7cm;margin:1.25cm 1.8cm 1.25cm 2.8cm}${docCSS("body", FONTS.word)}</style></head><body>${docBody(code, type, lvl, f, created, "word", imgs)}</body></html>`;
+  <style>@page WordSection1{size:21cm 29.7cm;margin:1.25cm 1.8cm 1.25cm 2.8cm}div.WordSection1{page:WordSection1}${docCSS("body", FONTS.word)}</style></head><body><div class="WordSection1">${docBody(code, type, lvl, f, created, "word", imgs)}</div></body></html>`;
 // Word file with pictures: a single-file web page (MIME HTML) that Word opens as a .doc, each picture a part of it.
 const b64utf8 = (s) => { const u = new TextEncoder().encode(s); let b = ""; for (let i = 0; i < u.length; i += 0x8000) b += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(b); };
 const wrap76 = (s) => s.replace(/.{1,76}/g, "$&\r\n");
@@ -732,7 +735,7 @@ async function archiveDocs(r) {
 }
 async function pdfBlob(code, type, lvl, f, created) {
     const lib = await loadPdfLib();
-    await Promise.all([document.fonts.load("16px Battambang"), document.fonts.load("16px Moul"), document.fonts.load("16px Moulpali")]).catch(() => {});
+    await Promise.all([document.fonts.load("16px 'AU Battambang'"), document.fonts.load("16px 'AU Muol Light'"), document.fonts.load("16px Battambang"), document.fonts.load("16px Moul"), document.fonts.load("16px Moulpali")]).catch(() => {});
     const imgs = await docImages(code, f);
     const box = document.createElement("div");
     box.className = "pdfdoc";
@@ -744,7 +747,7 @@ async function pdfBlob(code, type, lvl, f, created) {
       const seg = new Intl.Segmenter("km", { granularity: "word" });
       const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
       const nodes = []; while (walk.nextNode()) if (/[\u1780-\u17FF]/.test(walk.currentNode.nodeValue) && walk.currentNode.parentNode.nodeName !== "STYLE") nodes.push(walk.currentNode);
-      nodes.forEach((n) => { n.nodeValue = [...seg.segment(n.nodeValue)].map((s) => s.segment).join("\u200B"); });
+      nodes.forEach((n) => { n.nodeValue = [...seg.segment(n.nodeValue)].map((s) => s.segment).join("\u200B").replace(/([(«])\u200B+/g, "$1").replace(/\u200B+(?=[)».,។៖])/g, ""); });
     }
     const blob = await lib().set({
       margin: [12.5, 28, 12.5, 18], filename: code + ".pdf",
