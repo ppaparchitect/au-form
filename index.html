@@ -54,6 +54,13 @@ nav .teambtn:hover{opacity:1;text-decoration:underline}
 .mapdlg .btn{padding:8px 16px}
 #mpmap{flex:1;min-height:160px;background:var(--chip);cursor:crosshair;font-family:inherit}
 #mpmsg{flex:1 1 100%;margin:0;font-size:14px;min-height:1.65em}
+.mapdlg .mtop{position:relative}
+#mpres{position:absolute;z-index:1200;left:16px;right:16px;top:calc(100% - 6px);max-height:min(320px,45vh);overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+#mpres>*{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:9px 14px;min-height:44px;font-size:15px;color:inherit}
+#mpres>:last-child{border-bottom:0}
+#mpres button:hover,#mpres button:focus-visible,#mpres a:hover{background:var(--card)}
+#mpres small{display:block;color:var(--mut);font-size:13px}
+#mpres a{color:var(--blue)}
 .mapdlg .mbot output{flex:1 1 170px;font-weight:700;font-variant-numeric:tabular-nums}
 .mpin{color:#c0392b;filter:drop-shadow(0 2px 2px rgba(0,0,0,.5))}
 .party{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px 18px}
@@ -1019,7 +1026,7 @@ const parseLL = (v) => {
 };
 async function pickMap(k) {
   const m = document.createElement("dialog"); m.className = "mapdlg"; m.setAttribute("aria-labelledby", "mph");
-  m.innerHTML = `<form><div class="mtop"><h2 id="mph">ជ្រើសទីតាំងគម្រោង</h2><input id="mpq" type="search" aria-label="ស្វែងរកទីកន្លែង" placeholder="ស្វែងរក ឧ. ស្វាយរៀង"><button type="submit" class="btn">ស្វែងរក</button><button type="button" class="btn" id="mpme">ទីតាំងខ្ញុំ</button><p id="mpmsg" class="muted" role="status">កំពុងផ្ទុកផែនទី…</p></div><div id="mpmap"></div><div class="mbot"><output id="mpll"></output><button type="button" class="btn" id="mpx">បោះបង់</button><button type="button" class="btn pri" id="mpok" disabled>យកទីតាំងនេះ</button></div></form>`;
+  m.innerHTML = `<form><div class="mtop"><h2 id="mph">ជ្រើសទីតាំងគម្រោង</h2><input id="mpq" type="search" autocomplete="off" aria-label="ស្វែងរកទីកន្លែង" placeholder="វាយឈ្មោះទីកន្លែង ឧ. កំពង់ផែ, LM17, ស្វាយរៀង"><button type="submit" class="btn">ស្វែងរក</button><button type="button" class="btn" id="mpme">ទីតាំងខ្ញុំ</button><p id="mpmsg" class="muted" role="status">កំពុងផ្ទុកផែនទី…</p><div id="mpres" hidden></div></div><div id="mpmap"></div><div class="mbot"><output id="mpll"></output><button type="button" class="btn" id="mpx">បោះបង់</button><button type="button" class="btn pri" id="mpok" disabled>យកទីតាំងនេះ</button></div></form>`;
   document.body.append(m); m.showModal();
   const el = (id) => m.querySelector("#" + id), msg = (t) => { el("mpmsg").textContent = t; };
   const HINT = "ចុចលើផែនទី ដើម្បីដាក់សញ្ញា។ អាចអូសសញ្ញា ដើម្បីកែទីតាំង។";
@@ -1053,18 +1060,43 @@ async function pickMap(k) {
     navigator.geolocation.getCurrentPosition((g) => { if (!map) return; const p = [g.coords.latitude, g.coords.longitude]; map.setView(p, 17); put(p); msg(`រកឃើញ (លម្អៀងប្រហែល ${km(Math.round(g.coords.accuracy))} ម៉ែត្រ)។ អាចអូសសញ្ញា ដើម្បីកែ។`); },
       () => msg("មិនអាចរកទីតាំងបានទេ — សូមអនុញ្ញាត Location ឬចុចលើផែនទី"), { enableHighAccuracy: true, timeout: 15000 });
   };
-  m.querySelector("form").onsubmit = async (e) => {
-    e.preventDefault();
-    const q = el("mpq").value.trim(); if (!q) return;
-    const ll = parseLL(q); if (ll) { map.setView(ll, 17); put(ll); return msg(HINT); }
-    msg("កំពុងស្វែងរក…");
-    try {
-      const r = await (await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=kh&accept-language=km,en&q=" + encodeURIComponent(q))).json();
-      if (!map) return;
-      if (!r[0]) return msg("រកមិនឃើញទេ — សូមសាកឈ្មោះផ្សេង ឬអូសផែនទី");
-      const b = r[0].boundingbox.map(Number); map.fitBounds([[b[0], b[2]], [b[1], b[3]]], { maxZoom: 17 });
-      msg(`${r[0].display_name} — ចុចលើចំណុចពិតប្រាកដ ដើម្បីដាក់សញ្ញា`);
-    } catch (e) { msg("ស្វែងរកមិនបាន — សូមអូសផែនទីជំនួស"); }
+  // Search: Photon matches part of a name (Khmer or English) while typing; Nominatim adds its matches when «ស្វែងរក» is pressed.
+  const box = el("mpres"), hide = () => { box.hidden = true; };
+  let run = 0, timer = 0;
+  const photon = async (q) => {
+    const c = map.getCenter();
+    const r = await fetch(`https://photon.komoot.io/api/?limit=10&lat=${c.lat.toFixed(3)}&lon=${c.lng.toFixed(3)}&bbox=102.3,9.9,107.7,14.7&q=${encodeURIComponent(q)}`);
+    return (await r.json()).features.filter((x) => x.properties.countrycode === "KH").map(({ properties: p, geometry: g }) => ({ n: p.name || p.street || "", d: [...new Set([p.street, p.district, p.city, p.county, p.state])].filter((x) => x && x !== p.name).join(", "), ll: [g.coordinates[1], g.coordinates[0]] }));
+  };
+  const nomi = async (q) => {
+    const r = await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=kh&accept-language=km,en&q=" + encodeURIComponent(q));
+    return (await r.json()).map((x) => { const [n, ...d] = x.display_name.split(", "); return { n, d: d.slice(0, 3).join(", "), ll: [+x.lat, +x.lon] }; });
+  };
+  const search = async (q, full) => {
+    const id = ++run;
+    if (full) msg("កំពុងស្វែងរក…");
+    const got = await Promise.allSettled(full ? [photon(q), nomi(q)] : [photon(q)]);
+    if (!map || id !== run) return;
+    const list = [];
+    got.flatMap((x) => x.value || []).forEach((x) => { if (x.n && !list.some((y) => Math.hypot(y.ll[0] - x.ll[0], y.ll[1] - x.ll[1]) < 0.0015)) list.push(x); });
+    if (!full && !list.length) return hide();
+    box.innerHTML = list.slice(0, 8).map((x, i) => `<button type="button" data-res="${i}">${esc(x.n)}<small>${esc(x.d)}</small></button>`).join("") + `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}" target="_blank" rel="noopener">រក «${esc(q)}» ក្នុង Google Maps ↗<small>រួចចុចស្តាំលើទីតាំង → ចុចលេខនិយាមការ ដើម្បីចម្លង → បិទភ្ជាប់ក្នុងប្រអប់ស្វែងរកនេះ</small></a>`;
+    box.hidden = false; box.scrollTop = 0;
+    box.querySelectorAll("[data-res]").forEach((b) => { b.onclick = () => { const x = list[+b.dataset.res]; hide(); map.setView(x.ll, 17); put(x.ll); msg(`${x.n} — ចុចលើផែនទី ឬអូសសញ្ញា ដើម្បីកែឲ្យចំទីតាំង`); }; });
+    if (full) msg(list.length ? "ជ្រើសទីកន្លែងក្នុងបញ្ជី" : got.every((x) => x.status === "rejected") ? "ស្វែងរកមិនបាន — សូមពិនិត្យអ៊ីនធឺណិត ឬអូសផែនទីជំនួស" : "រកមិនឃើញក្នុងផែនទីនេះ — សូមសាកឈ្មោះផ្សេង ឬរកក្នុង Google Maps");
+  };
+  const goLL = (q) => { const ll = parseLL(q); if (ll) { run++; hide(); map.setView(ll, 17); put(ll); msg(HINT); } return !!ll; };
+  el("mpq").oninput = () => {
+    clearTimeout(timer); run++;
+    const q = el("mpq").value.trim();
+    if (goLL(q)) return;
+    if (q.length < 2) return hide();
+    timer = setTimeout(() => search(q), 350);
+  };
+  map.on("click movestart", hide);
+  m.querySelector("form").onsubmit = (e) => {
+    e.preventDefault(); clearTimeout(timer);
+    const q = el("mpq").value.trim(); if (q && !goLL(q)) search(q, true);
   };
 }
 // "Open Google Maps" opens at the place already in the field.
