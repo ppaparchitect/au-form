@@ -959,16 +959,19 @@ document.addEventListener("input", (e) => {
 // Uses the browser's own speech service (Chrome, Edge). No sound is stored by this page.
 const MIC = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>`;
 const LANGS = [["km-KH", "និយាយខ្មែរ"], ["en-US", "Speak English"]];
+// Every browser on iPhone and iPad uses Apple's speech service, which has no Khmer.
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const NOSOUND = "មិនឮសំឡេងទេ — សូមពិនិត្យថា Microphone បានភ្ជាប់ និងមិនបានបិទសំឡេង";
 const speech = () => window.SpeechRecognition || window.webkitSpeechRecognition;
 const MICHINT = "ចុច រួចនិយាយ អក្សរនឹងចេញក្នុងប្រអប់";
 let voice = null, micMsg = "";
 function micHTML(k) {
   if (!speech()) return `<small>ចង់និយាយជំនួសការវាយ? សូមបើកទំព័រនេះក្នុង Chrome ឬ Edge</small>`;
   const on = voice && voice.k === k ? voice.lang : "";
-  return `<div class="maprow mic" id="mic_${k}">${LANGS.map(([c, n]) => `<button type="button" class="btn${on === c ? " rec" : ""}" data-mic="${k}" data-lang="${c}" aria-pressed="${on === c}">${MIC}${on === c ? "ឈប់" : n}</button>`).join("")}<small role="status">${on ? "● កំពុងស្តាប់… សូមនិយាយ" : micMsg || MICHINT}</small></div>`;
+  return `<div class="maprow mic" id="mic_${k}">${LANGS.filter(([c]) => !IOS || c !== "km-KH").map(([c, n]) => `<button type="button" class="btn${on === c ? " rec" : ""}" data-mic="${k}" data-lang="${c}" aria-pressed="${on === c}">${MIC}${on === c ? "ឈប់" : n}</button>`).join("")}<small role="status">${on ? "● កំពុងស្តាប់… សូមនិយាយ" : micMsg || (IOS ? "iPhone មិនទាន់ស្គាល់សំឡេងខ្មែរទេ — ភាសាខ្មែរ សូមវាយ ឬប្រើ Chrome លើ Android ឬកុំព្យូទ័រ" : MICHINT)}</small></div>`;
 }
 const drawMic = (k) => { const el = document.getElementById("mic_" + k); if (el) el.outerHTML = micHTML(k); };
-function micEnd(v, msg) { if (voice !== v) return; voice = null; micMsg = msg || ""; drawMic(v.k); }
+function micEnd(v, msg) { if (voice !== v) return; clearTimeout(v.timer); voice = null; micMsg = msg || ""; drawMic(v.k); }
 function micCancel() { const v = voice; if (!v) return; micEnd(v); try { v.rec.abort(); } catch (e) {} }
 function micStart(k, lang) {
   micCancel();
@@ -981,12 +984,15 @@ function micStart(k, lang) {
     // Chrome on Android repeats words in continuous mode, so there it listens one sentence at a time.
     rec.continuous = !/Android/i.test(navigator.userAgent);
     rec.onresult = (e) => {
-      if (voice !== v) return;
-      const el = box(); if (!el) return micCancel();
+      const el = box();
+      // After "stop", the last words may still arrive; take them unless the text was changed since.
+      if (voice !== v && !(v.tail && el && el.value === v.last)) return;
+      if (!el) return micCancel();
       const said = [...e.results].map((r) => r[0].transcript.trim()).filter(Boolean).join(" ");
       if (!said) return;
       heard = v.any = true;
-      el.value = S.f[k] = base + (base ? " " : "") + said;
+      clearTimeout(v.timer);
+      el.value = S.f[k] = v.last = base + (base ? " " : "") + said;
       el.classList.remove("bad"); el.scrollTop = el.scrollHeight; saveDraft();
     };
     rec.onerror = (e) => { err = e.error; };
@@ -996,15 +1002,24 @@ function micStart(k, lang) {
       if (err && err !== "no-speech" && err !== "aborted") return micEnd(v, err === "not-allowed" || err === "service-not-allowed" ? "សូមអនុញ្ញាត Microphone ក្នុង browser រួចចុចម្តងទៀត" : err === "audio-capture" ? "រកមិនឃើញ Microphone ទេ — សូមភ្ជាប់ Microphone ឬកាស រួចចុចម្តងទៀត" : err === "language-not-supported" ? "browser នេះមិនស្គាល់ភាសានេះទេ — សូមប្រើ Chrome" : "មិនអាចប្តូរសម្តីទៅជាអក្សរបានទេ — សូមពិនិត្យអ៊ីនធឺណិត ឬប្រើ Chrome");
       v.quiet = heard ? 0 : v.quiet + 1;
       if (!v.want || !box()) return micEnd(v);
-      if (v.quiet > 1) return micEnd(v, v.any ? "" : "មិនឮសំឡេងទេ — សូមពិនិត្យថា Microphone បានភ្ជាប់ និងមិនបានបិទសំឡេង");
+      if (v.quiet > 1) return micEnd(v, v.any ? "" : NOSOUND);
       listen();
     };
     try { rec.start(); } catch (e) { micEnd(v, "មិនអាចបើក Microphone បានទេ"); }
   };
-  micMsg = ""; listen(); drawMic(k);
+  micMsg = ""; v.last = document.getElementById("f_" + k)?.value;
+  // Some phones listen for ever without an answer or an error.
+  v.timer = setTimeout(() => { if (voice === v) { micEnd(v, NOSOUND); try { v.rec.abort(); } catch (e) {} } }, 20000);
+  listen(); drawMic(k);
+}
+// Off at once: some phones never report that they stopped, so nothing here waits for that.
+function micStop() {
+  const v = voice; v.want = false; v.tail = true; micEnd(v);
+  try { v.rec.stop(); } catch (e) {}
+  setTimeout(() => { v.tail = false; try { v.rec.abort(); } catch (e) {} }, 1500);
 }
 function micClick(k, lang) {
-  if (voice && voice.k === k && voice.lang === lang) { voice.want = false; voice.rec.stop(); return; }
+  if (voice && voice.k === k && voice.lang === lang) { return micStop(); }
   micStart(k, lang);
 }
 // Typing by hand takes over from the microphone; leaving the page turns it off.
