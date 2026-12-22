@@ -190,6 +190,15 @@ td input{min-height:38px;padding:6px 8px;font-size:15px}
 .ftile .fbtn:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
 .ftile small{font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ftile .fdel{position:absolute;top:4px;right:4px;background:var(--bg);border-radius:50%;width:28px;height:28px;min-height:28px;padding:0;line-height:1}
+.cond .files{gap:6px;margin:0}
+.cond .ftile,.cond .ftile img,.cond .ftile .fdoc{width:72px}
+.cond .ftile img,.cond .ftile .fdoc{height:56px;font-size:12px}
+.cond .ftile small{display:none}
+.cond .ftile .fdel{min-width:24px;width:24px;height:24px;min-height:24px;font-size:16px;top:2px;right:2px}
+@media(max-width:600px){nav{flex-wrap:wrap-reverse}nav .teambtn{max-width:100%;overflow:hidden;text-overflow:ellipsis}}
+.cond .btn{padding:4px 12px;min-height:36px;font-size:13px;white-space:nowrap}
+.cond .pics{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+@media(max-width:700px){.cond thead{display:none}.cond tr{display:block;border-bottom:1px solid var(--line);padding:10px 0}.cond td{display:block;border:0;padding:4px 0}.cond td:first-child{font-weight:700}.cond .seg button{min-height:42px;padding:6px 14px}}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:0 0 16px}
 .kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px}
 .kpi b{display:block;font-size:30px;line-height:1.3;font-variant-numeric:tabular-nums}
@@ -427,10 +436,12 @@ function field(fd) {
     }
     case "cond": {
       const g = v || {};
-      return `<div class="f wide scroll"><table><thead><tr><th>ផ្នែកអគារ</th><th>ស្ថានភាព</th><th>ការងារ</th><th>ពិពណ៌នា</th></tr></thead><tbody>${ELEM.map((e, i) => { const x = g[i] || {}; return `<tr><td>${e}</td>
+      const pics = fileList(S.f.condPhotos);
+      return `<div class="f wide scroll cond"><table><thead><tr><th>ផ្នែកអគារ</th><th>ស្ថានភាព</th><th>ការងារ</th><th>ពិពណ៌នា</th><th>រូបភាព</th></tr></thead><tbody>${ELEM.map((e, i) => { const x = g[i] || {}; return `<tr><td>${e}</td>
         <td><span class="seg">${["ល្អ", "មធ្យម", "ខូច"].map((s) => `<button type="button" data-cond="${i}" data-f="s" data-v="${s}" aria-pressed="${x.s === s}">${s}</button>`).join("")}</span></td>
         <td><span class="seg">${["ជួសជុល", "ប្តូរថ្មី", "កែសម្រួល"].map((s) => `<button type="button" data-cond="${i}" data-f="a" data-v="${s}" aria-pressed="${x.a === s}">${s}</button>`).join("")}</span></td>
-        <td><input id="cond_${i}" data-condnote="${i}" value="${esc(x.n)}" style="min-width:140px"></td></tr>`; }).join("")}</tbody></table></div>`;
+        <td><input id="cond_${i}" data-condnote="${i}" value="${esc(x.n)}" style="min-width:140px" placeholder="ពិពណ៌នា" aria-label="ពិពណ៌នា ${esc(e)}"></td>
+        <td><div class="pics">${pics.map((p, j) => (p.e === i ? fileTile(p, "condPhotos", j, 1) : "")).join("")}${assetsApi ? `<button type="button" class="btn" data-pick="condPhotos_${i}" aria-label="បន្ថែមរូបភាព ${esc(e)}">+ រូបភាព</button><input type="file" id="file_condPhotos_${i}" data-upload="condPhotos" data-el="${i}" accept="image/*" multiple hidden>` : ""}<small id="up_condPhotos_${i}" class="muted" role="status"></small></div></td></tr>`; }).join("")}</tbody></table></div>`;
     }
     case "party": {
       const g = v || {}, n = Math.min(PMAX, Math.max(2, +g.rows || 0));
@@ -460,13 +471,16 @@ function field(fd) {
 const section = (sec) => `<section class="card"><h2>${esc(sec.t)}</h2>${sec.by ? `<p class="muted" style="margin:-6px 0 10px;font-size:14px">ស្នើបំពេញដោយ៖ ${esc(sec.by)}</p>` : ""}${sec.note ? `<p class="muted" style="margin:-6px 0 12px;font-size:14px">${esc(sec.note)}</p>` : ""}<div class="grid">${sec.f.map(field).join("")}</div></section>`;
 
 // ---------- summary (review, detail, Word) ----------
+// The rows of the building condition table that were filled in, each with its pictures.
+const condRows = (f) => { const p = fileList(f.condPhotos); return ELEM.map((e, i) => { const x = (f.cond || {})[i] || {}; return { e, i, s: x.s, a: x.a, n: String(x.n || "").trim(), ph: p.filter((y) => y.e === i) }; }).filter((x) => x.s || x.a || x.n || x.ph.length); };
+const condText = (x) => [x.e, [x.s, x.a, x.n].filter(Boolean).join(" · ")].filter(Boolean).join(": ");
 function fmt(fd, v) {
   if (v == null || v === "" || (Array.isArray(v) && !v.length)) return "";
   switch (fd.t) {
     case "many": case "groups": return v.join(", ");
     case "fc": return ROWS_FC.map(([r, n, u]) => { const xs = YRS.map((y, i) => (v[r + i] ? `${y} ${v[r + i]}` : "")).filter(Boolean); return xs.length ? `${n} (${u}): ${xs.join(" · ")}` : ""; }).filter(Boolean).join("\n");
     case "ves": return VES.map(([r, n]) => { const xs = VCOL.map((c, i) => (v[r + i] ? `${c} ${v[r + i]}` : "")).filter(Boolean); return xs.length ? `${n}: ${xs.join(" · ")}` : ""; }).filter(Boolean).join("\n");
-    case "cond": return ELEM.map((e, i) => { const x = v[i]; return x && (x.s || x.a || x.n) ? `${e}: ${[x.s, x.a, x.n].filter(Boolean).join(" · ")}` : ""; }).filter(Boolean).join("\n");
+    case "cond": return v.map((x) => condText(x) + (x.ph.length ? ` (រូបភាព ${km(x.ph.length)})` : "")).join("\n");
     case "party": return SIDES.map(([s, t]) => { const xs = partyOf(v, s).map((x) => [x.n, x.r].filter(Boolean).join(" — ")); return xs.length ? `${sideTitle(v, s, t)}៖ ${xs.join(", ")}` : ""; }).filter(Boolean).join("\n");
     case "needs": return v.filter((r) => r.t).map((r) => `• ${r.t} (${r.p})`).join("\n");
     case "rooms": return v.filter((r) => r.n).map((r) => `• ${r.n}${r.q ? " × " + r.q : ""}${r.a ? " · " + r.a + " m²" : ""}${r.u ? " · " + r.u + " នាក់" : ""}`).join("\n");
@@ -479,12 +493,12 @@ function summary(type, f) {
   const out = [];
   FLOW[type].forEach(([, secs]) => secs.forEach((sec) => {
     if (sec.show && !sec.show(f)) return;
-    const items = sec.f.filter((fd) => !fd.nosum && shownField(fd, f)).map((fd) => [fd.l || sec.t, fmt(fd, fd.t === "party" ? partyFull(f) : f[fd.k]), fd, f[fd.k]]).filter((x) => x[1]);
+    const items = sec.f.filter((fd) => !fd.nosum && shownField(fd, f)).map((fd) => [fd.l || sec.t, fmt(fd, fd.t === "party" ? partyFull(f) : fd.t === "cond" ? condRows(f) : f[fd.k]), fd, f[fd.k]]).filter((x) => x[1]);
     if (items.length && !out.find((o) => o.t === sec.t)) out.push({ t: sec.t, items });
   }));
   return out;
 }
-const sumHTML = (type, f) => summary(type, f).map((s) => `<section class="card"><h2>${esc(s.t)}</h2><dl class="sum">${s.items.map(([l, v, fd, raw]) => `<div${fd.t === "files" ? ' style="grid-column:1/-1"' : ""}><dt>${esc(l)}</dt><dd>${fd.t === "files" ? `<div class="files">${fileList(raw).map((x) => fileTile(x)).join("")}</div>` : fd.k === "map" && mapHref(v) ? `<a href="${esc(mapHref(v))}" target="_blank" rel="noopener">${esc(v)}</a>` : esc(v)}</dd></div>`).join("")}</dl></section>`).join("") || `<p class="muted">មិនទាន់មានព័ត៌មាន</p>`;
+const sumHTML = (type, f) => summary(type, f).map((s) => `<section class="card"><h2>${esc(s.t)}</h2><dl class="sum">${s.items.map(([l, v, fd, raw]) => `<div${fd.t === "files" || (fd.t === "cond" && fileList(f.condPhotos).length) ? ' style="grid-column:1/-1"' : ""}><dt>${esc(l)}</dt><dd>${fd.t === "files" ? `<div class="files">${fileList(raw).map((x) => fileTile(x)).join("")}</div>` : fd.t === "cond" ? condRows(f).map((x) => `<div>${esc(condText(x))}</div>${x.ph.length ? `<div class="files">${x.ph.map((y) => fileTile(y)).join("")}</div>` : ""}`).join("") : fd.k === "map" && mapHref(v) ? `<a href="${esc(mapHref(v))}" target="_blank" rel="noopener">${esc(v)}</a>` : esc(v)}</dd></div>`).join("")}</dl></section>`).join("") || `<p class="muted">មិនទាន់មានព័ត៌មាន</p>`;
 const typeLabel = (r) => TYPES[r.type].name + (r.type === "C" && LV[r.level] ? " · " + LV[r.level].n + (r.level === "O" && r.f && r.f.okind ? ` (${(r.f.okind === "ផ្សេងៗ" && r.f.okindOther) || r.f.okind})` : "") : "");
 
 // ---------- validation ----------
@@ -673,13 +687,29 @@ const partHTML = (B, M, g, kind) => {
   const c = "text-align:center;vertical-align:middle;";
   return `<div class="part"><p style="text-align:center;${M}font-size:11pt;margin:10pt 0 4pt;page-break-after:avoid">ភាគីចូលរួម</p><table><tr><td colspan="3" style="${c}width:50%;${M}font-size:9.5pt">${kp("ក្រុមការងារបច្ចេកទេស")}</td><td colspan="3" style="${c}width:50%;${M}font-size:9.5pt">${kp(esc(co) || SIDES[1][1])}</td></tr><tr>${six(([n, w]) => `<td style="${c}width:${w}%">${kp(`<b>${n}</b>`)}</td>`)}</tr>${Array.from({ length: PMAX }, (_, i) => `<tr style="height:21pt">${[T6[i]?.n, T6[i]?.r, "", C6[i]?.n, C6[i]?.r, ""].map((x, j) => `<td style="width:${cols[j % 3][1]}%;height:21pt">${kp(esc(x) || "&nbsp;", i < PMAX - 1)}</td>`).join("")}</tr>`).join("")}</table><p style="margin:0 0 6pt;font-size:4pt">&nbsp;</p></div>`;
 };
+// The building condition as a table, each picture in the row of its own part of the building.
+const condTable = (f, imgs, kind, head) => {
+  const list = condRows(f), pics = list.some((x) => x.ph.length), W = 190, H = 140;
+  const cols = pics ? [["ផ្នែកអគារ", 19], ["ស្ថានភាព", 12], ["ការងារ", 13], ["ពិពណ៌នា", 22], ["រូបភាព", 34]] : [["ផ្នែកអគារ", 25], ["ស្ថានភាព", 14], ["ការងារ", 16], ["ពិពណ៌នា", 45]];
+  const pic = (y) => {
+    const x = imgs.find((z) => z.id === y.id);
+    if (!x) return "• " + esc(y.name); // could not be loaded: at least its name
+    const s = Math.min(1, W / x.w, H / x.h), w = Math.round(x.w * s), h = Math.round(x.h * s);
+    return `<img src="${kind === "word" ? `${WORDIMG}${x.no}.jpg` : x.src}" width="${w}" height="${h}" style="width:${w}px;height:${h}px;vertical-align:top">`;
+  };
+  const row = (cells) => `<tr style="page-break-inside:avoid">${cells.map((c, i) => `<td style="width:${cols[i][1]}%">${c || "&nbsp;"}</td>`).join("")}</tr>`;
+  const top = `<table>${row(cols.map(([n]) => kind === "word" ? `<p style="margin:0;page-break-after:avoid"><b>${n}</b></p>` : `<b>${n}</b>`))}`, gap = (x) => `<p style="margin:0 0 4pt">${x}</p>`;
+  const body = list.map((x) => row([esc(x.e), esc(x.s), esc(x.a), esc(x.n), ...(pics ? [x.ph.map((y) => gap(pic(y))).join("")] : [])]));
+  // The heading and the column names stay with the first row: Word by "keep with next", the PDF as one block.
+  return kind === "word" ? `${head}${top}${body.join("")}</table>` : `<div class="part">${head}${top}${body[0]}</table></div>${body.length > 1 ? `<table style="margin-top:-1px">${body.slice(1).join("")}</table>` : ""}`;
+};
 const PLACE = ["name", "terms", "termOther", "loc", "map", "sitePhotos", "dept"];
 const WORDIMG = "file:///C:/au-form/image";
 function docBody(code, type, lvl, f, created, kind, imgs = []) {
   const { B, M } = FONTS[kind];
   const sec = summary(type, f);
   imgs = imgs.map((x, i) => ({ ...x, no: i + 1 }));
-  const site = imgs.filter((x) => x.k === "sitePhotos"), annex = imgs.filter((x) => x.k !== "sitePhotos");
+  const site = imgs.filter((x) => x.k === "sitePhotos"), annex = imgs.filter((x) => x.k === "files");
   // Photos that could not be loaded are still listed by name.
   const lost = fileList(f.sitePhotos).filter((x) => !site.some((y) => y.id === x.id)).map((x) => "• " + x.name).join("\n");
   const title = type === "NP" ? "ទម្រង់ប្រមូលទិន្នន័យ និងកំណត់តម្រូវការ<br>សម្រាប់ការសិក្សាបង្កើតចំណតផែថ្មី" : type === "RN" ? "ទម្រង់កំណត់តម្រូវការ<br>ការងារជួសជុល និងកែលម្អ" : `ទម្រង់កំណត់តម្រូវការ ការងារសាងសង់<br>${lvl === "O" ? "សំណង់ផ្សេងៗ" : LV[lvl].n}`;
@@ -698,9 +728,12 @@ function docBody(code, type, lvl, f, created, kind, imgs = []) {
   ${kind === "word" ? `<p style="text-align:center;font-family:Tacteing;font-size:26pt;margin:0">3</p>` : `<p style="text-align:center;margin:0 0 6pt">✦ ✦ ✦</p>`}
   <p style="${M}font-size:11pt;margin:0">កំពង់ផែស្វយ័តភ្នំពេញ</p><p style="${M}font-size:10pt;margin:0">នាយកដ្ឋានវិស្វកម្ម</p><p style="${M}font-size:9pt;margin:0">អង្គភាពស្ថាបត្យកម្ម</p>
   <p style="text-align:center;${M}font-size:12pt;margin:10pt 0">${title}</p>
-  ${sec.map((s, i) => `<div${s.items.length <= 4 ? ' class="part"' : ""}><p style="${M}font-size:11pt;margin:10pt 0 4pt;page-break-after:avoid">${km(i + 1)}. ${esc(s.t)}</p>${secTable(s.items)}</div>`).join("")}
-  <p style="${M}font-size:11pt;margin:12pt 0 4pt;page-break-after:avoid">ការបញ្ជាក់ដែនការងារ</p><p style="page-break-after:avoid">ភាគីទាំងពីរបានពិនិត្យ និងឯកភាពលើតម្រូវការ និងដែនការងារខាងលើ។ ការស្នើសុំកែប្រែក្រោយការបញ្ជាក់នេះ ត្រូវធ្វើជាលាយលក្ខណ៍អក្សរ ហើយអាចប៉ះពាល់ដល់រយៈពេលសិក្សា។</p>
-  <table class="sig"><tr style="page-break-inside:avoid">${sig("អ្នកស្នើសុំ", "50%")}${sig("ប្រធានអង្គភាពស្ថាបត្យកម្ម", "50%")}</tr></table>${annexHTML(annex, M, kind)}`;
+  ${sec.map((s, i) => {
+    const head = `<p style="${M}font-size:11pt;margin:10pt 0 4pt;page-break-after:avoid">${km(i + 1)}. ${esc(s.t)}</p>`;
+    return s.items.some((x) => x[2].t === "cond") ? `<div>${condTable(f, imgs, kind, head)}</div>` : `<div${s.items.length <= 4 ? ' class="part"' : ""}>${head}${secTable(s.items)}</div>`;
+  }).join("")}
+  <div class="part"><p style="${M}font-size:11pt;margin:12pt 0 4pt;page-break-after:avoid">ការបញ្ជាក់ដែនការងារ</p><p style="page-break-after:avoid">ភាគីទាំងពីរបានពិនិត្យ និងឯកភាពលើតម្រូវការ និងដែនការងារខាងលើ។ ការស្នើសុំកែប្រែក្រោយការបញ្ជាក់នេះ ត្រូវធ្វើជាលាយលក្ខណ៍អក្សរ ហើយអាចប៉ះពាល់ដល់រយៈពេលសិក្សា។</p>
+  <table class="sig"><tr style="page-break-inside:avoid">${sig("អ្នកស្នើសុំ", "50%")}${sig("ប្រធានអង្គភាពស្ថាបត្យកម្ម", "50%")}</tr></table></div>${annexHTML(annex, M, kind)}`;
 }
 const wordHTML = (code, type, lvl, f, created, imgs = []) => `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>${esc(code)}</title>
   <style>@page WordSection1{size:21cm 29.7cm;margin:1.25cm 1.8cm 1.25cm 2.8cm}div.WordSection1{page:WordSection1}${docCSS("body", FONTS.word)}</style></head><body><div class="WordSection1">${docBody(code, type, lvl, f, created, "word", imgs)}</div></body></html>`;
@@ -750,14 +783,14 @@ const pdfImg = (src) => new Promise((ok) => {
 // The last request's pictures are kept, so its PDF and Word file don't fetch them twice.
 let IMGCACHE = { key: "", imgs: [] };
 async function docImages(code, f) {
-  const key = code + "|" + [...fileList(f.sitePhotos), ...fileList(f.files)].map((x) => x.id).join(",");
+  const key = code + "|" + [...fileList(f.sitePhotos), ...fileList(f.condPhotos), ...fileList(f.files)].map((x) => x.id).join(",");
   if (IMGCACHE.key !== key) IMGCACHE = { key, imgs: await pdfImages(code, f) };
   const fit = f.photoFit || FITS[0], imgs = IMGCACHE.imgs;
   if (fit === FITS[2] || imgs.filter((x) => x.k === "sitePhotos").length < 2) return imgs;
   return Promise.all(imgs.map((x) => (x.k === "sitePhotos" ? fitPhoto(x, fit === FITS[0]) : x)));
 }
 async function pdfImages(code, f) {
-  const groups = [["sitePhotos", "រូបភាពទីតាំង"], ["files", "ឯកសារភ្ជាប់"]];
+  const groups = [["sitePhotos", "រូបភាពទីតាំង"], ["condPhotos", "ស្ថានភាព"], ["files", "ឯកសារភ្ជាប់"]];
   const list = groups.flatMap(([k, g]) => fileList(f[k]).filter(isImg).map((x) => ({ ...x, group: g, k })));
   const token = GAS ? tokenFor(code) : "";
   const out = [];
@@ -1196,10 +1229,10 @@ const UPERR = { too_large: `ឯកសារធំពេក (លើស ${km(MAXMB
 document.addEventListener("change", async (e) => {
   const el = e.target, k = el.dataset?.upload; if (!k || !assetsApi) return;
   const files = [...el.files]; el.value = "";
-  const msg = (t) => { const s = document.getElementById("up_" + k); if (s) s.textContent = t; };
-  const bad = [];
+  const msg = (t) => { const s = document.getElementById("up_" + k + (el.dataset.el ? "_" + el.dataset.el : "")); if (s) s.textContent = t; };
+  const bad = [], part = el.dataset.el; // part: the row of the building condition table this picture belongs to
   for (let i = 0; i < files.length; i++) {
-    const f = files[i], pdfOk = f.type === "application/pdf" && k !== "sitePhotos";
+    const f = files[i], pdfOk = f.type === "application/pdf" && k === "files";
     if (!/^image\//.test(f.type) && !pdfOk) { bad.push(`${f.name}: ${UPERR.unsupported_type}`); continue; }
     msg(`កំពុងភ្ជាប់ ${km(i + 1)}/${km(files.length)}…`);
     try {
@@ -1208,7 +1241,7 @@ document.addEventListener("change", async (e) => {
       let res; try { res = await assetsApi.upload(blob, opt); }
       catch (err) { if (err?.code !== "store_unavailable") throw err; await wait(1500); res = await assetsApi.upload(blob, opt); }
       if (GAS && /^image\//.test(res.contentType)) THUMBS[res.id] = URL.createObjectURL(blob);
-      S.f[k] = [...fileList(S.f[k]), { id: res.id, name: f.name, type: res.contentType, size: res.sizeBytes }];
+      S.f[k] = [...fileList(S.f[k]), { id: res.id, name: f.name, type: res.contentType, size: res.sizeBytes, ...(part ? { e: +part } : {}) }];
       saveDraft(); render();
     } catch (err) { bad.push(`${f.name}: ${UPERR[err?.code] || err?.message || "មិនបានភ្ជាប់ទេ"}`); }
   }
