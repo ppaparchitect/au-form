@@ -244,7 +244,7 @@ const ONE = (k, l, opts, o = {}) => ({ k, l, t: "one", opts, ...o });
 const MANY = (k, l, opts, o = {}) => ({ k, l, t: "many", opts, wide: 1, ...o });
 const FILES = (k, l, accept, o = {}) => ({ k, l, t: "files", accept, wide: 1, ...o });
 // Participants, stored flat like the other grids: f.party = { co, t0n, t0r, c0n, c0r, …, rows }.
-const PMAX = 6, SIDES = [["t", "ក្រុមការងារបច្ចេកទេស"], ["c", "ក្រុមហ៊ុនសាងសង់"]];
+const PMAX = 6, SIDES = [["t", "ក្រុមការងារបច្ចេកទេស"], ["c", "អង្គភាព / នាយកដ្ឋានស្នើសុំ"]];
 // The second side is titled with the requesting department (f.dept). Requests sent before 22 Dec 2026 may hold a company name in party.co.
 const sideTitle = (g, s, t) => (s === "c" && String(g?.co || "").trim()) || t;
 const partyFull = (f) => ({ ...(f.party || {}), co: String(f.party?.co || "").trim() || f.dept || "" });
@@ -655,7 +655,7 @@ const partHTML = (B, M, g, kind) => {
   const T6 = partyOf(g, "t"), C6 = partyOf(g, "c"), co = String(g?.co || "").trim();
   const cols = [["ឈ្មោះ", 21], ["តួនាទី", 14], ["ហត្ថលេខា", 15]], six = (fn) => [...cols, ...cols].map(fn).join("");
   const c = "text-align:center;vertical-align:middle;";
-  return `<div class="part"><p style="text-align:center;${M}font-size:11pt;margin:10pt 0 4pt;page-break-after:avoid">ភាគីចូលរួម</p><table><tr><td colspan="3" style="${c}width:50%;${M}font-size:9.5pt">${kp("ក្រុមការងារបច្ចេកទេស")}</td><td colspan="3" style="${c}width:50%;${M}font-size:9.5pt">${kp(esc(co) || "ក្រុមហ៊ុនសាងសង់" + ".".repeat(28))}</td></tr><tr>${six(([n, w]) => `<td style="${c}width:${w}%">${kp(`<b>${n}</b>`)}</td>`)}</tr>${Array.from({ length: PMAX }, (_, i) => `<tr style="height:21pt">${[T6[i]?.n, T6[i]?.r, "", C6[i]?.n, C6[i]?.r, ""].map((x, j) => `<td style="width:${cols[j % 3][1]}%;height:21pt">${kp(esc(x) || "&nbsp;", i < PMAX - 1)}</td>`).join("")}</tr>`).join("")}</table><p style="margin:0 0 6pt;font-size:4pt">&nbsp;</p></div>`;
+  return `<div class="part"><p style="text-align:center;${M}font-size:11pt;margin:10pt 0 4pt;page-break-after:avoid">ភាគីចូលរួម</p><table><tr><td colspan="3" style="${c}width:50%;${M}font-size:9.5pt">${kp("ក្រុមការងារបច្ចេកទេស")}</td><td colspan="3" style="${c}width:50%;${M}font-size:9.5pt">${kp(esc(co) || SIDES[1][1])}</td></tr><tr>${six(([n, w]) => `<td style="${c}width:${w}%">${kp(`<b>${n}</b>`)}</td>`)}</tr>${Array.from({ length: PMAX }, (_, i) => `<tr style="height:21pt">${[T6[i]?.n, T6[i]?.r, "", C6[i]?.n, C6[i]?.r, ""].map((x, j) => `<td style="width:${cols[j % 3][1]}%;height:21pt">${kp(esc(x) || "&nbsp;", i < PMAX - 1)}</td>`).join("")}</tr>`).join("")}</table><p style="margin:0 0 6pt;font-size:4pt">&nbsp;</p></div>`;
 };
 const PLACE = ["name", "terms", "termOther", "loc", "map", "sitePhotos", "dept"];
 const WORDIMG = "file:///C:/au-form/image";
