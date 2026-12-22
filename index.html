@@ -133,6 +133,11 @@ textarea{min-height:88px;resize:vertical}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .budget{display:flex;align-items:center;gap:8px;max-width:320px;margin-top:4px}
 .budget input{font-weight:400}
+.f>label i{color:#c0392b;font-style:normal}
+.mic .btn{display:inline-flex;align-items:center;gap:8px;padding:10px 16px}
+.mic .btn.rec{background:#c0392b;color:#fff;font-weight:700}
+.mic .btn.rec svg{animation:micpulse 1.2s ease-in-out infinite}
+@keyframes micpulse{50%{opacity:.35}}
 .chip{background:var(--chip);border:1px solid transparent;border-radius:999px;padding:7px 14px;min-height:40px;font-size:14px}
 .chip[aria-pressed=true]{background:#007f7f;color:#fff}
 .grp{font-size:13px;color:var(--mut);margin:10px 0 6px;width:100%}
@@ -271,7 +276,7 @@ const GENERAL = { t: "ព័ត៌មានទូទៅ", f: [
   T("phone", "លេខទូរស័ព្ទ", { it: "tel" }),
   D("due", "កាលបរិច្ឆេទតម្រូវឲ្យដាក់ប្រើប្រាស់", { req: 1, future: 1 }),
   { k: "budget", l: "ថវិកាប៉ាន់ស្មាន", t: "budget", wide: 1 },
-  A("purpose", "គោលបំណង និងហេតុផលនៃគម្រោង", { req: 1 }),
+  A("purpose", "គោលបំណង និងហេតុផលនៃគម្រោង", { req: 1, mic: 1 }),
 ] };
 const NEEDS = { t: "តម្រូវការរបស់អ្នក", note: "សរសេរម្តងមួយជួរ ហើយបែងចែក «ចាំបាច់» និង «គួរមាន» ដើម្បីកំណត់ដែនការងារឲ្យច្បាស់មុនចាប់ផ្តើមសិក្សា", f: [{ k: "needs", t: "needs", wide: 1 }, A("prefs", "សម្ភារៈ ពណ៌ ឬរចនាបថដែលចូលចិត្ត (បើមាន)")] };
 
@@ -395,6 +400,7 @@ function field(fd) {
     case "map":
       return `<div class="f${w}"><label for="f_${fd.k}">${esc(fd.l)}</label><input id="f_${fd.k}" data-k="${fd.k}" type="text" value="${esc(v)}" placeholder="${esc(fd.ph || "")}"><div class="maprow">${GAS ? `<button type="button" class="btn pri" data-mappick="${fd.k}">ជ្រើសទីតាំងលើផែនទី</button>` : ""}<a href="https://www.google.com/maps" data-gmaps="${fd.k}" target="_blank" rel="noopener">បើក Google Maps ↗</a></div></div>`;
     case "area":
+      if (fd.mic && GAPI && !GRUN) return `<div class="f${w}"><label for="f_${fd.k}">${esc(fd.l)}${fd.req ? " <i>*</i>" : ""}</label><textarea id="f_${fd.k}" data-k="${fd.k}" placeholder="${esc(fd.ph || "")}">${esc(v)}</textarea>${micHTML(fd.k)}</div>`;
       return `<label class="f${w}">${lab}<textarea id="f_${fd.k}" data-k="${fd.k}" placeholder="${esc(fd.ph || "")}">${esc(v)}</textarea></label>`;
     case "one":
       return `<div class="f${w}">${lab}<div class="chips">${fd.opts.map((o) => chipHTML(fd.k, o, (v || fd.def) === o, 1)).join("")}</div>${fd.warn && v === fd.warn ? `<div class="alert">${esc(fd.warnText)}</div>` : ""}</div>`;
@@ -609,6 +615,7 @@ function render() {
     else { const ds = Object.entries(a.dataset); if (ds.length) key = ds.map(([k, v]) => `[data-${k}="${CSS.escape(v)}"]`).join(""); }
   }
   $("#app").innerHTML = S.view === "new" ? viewNew() : S.view === "dash" ? viewDash() : viewList();
+  if (voice && !document.getElementById("f_" + voice.k)) micCancel();
   if (key) { const el = document.querySelector(key); if (el) { el.focus({ preventScroll: true }); if (el.id === "q") el.setSelectionRange?.(el.value.length, el.value.length); } }
 }
 
@@ -852,6 +859,7 @@ document.addEventListener("click", async (e) => {
   // «ផ្សេងៗ» on/off; while it is on, any other level card goes back to the automatic level.
   if (d.lvo) { S.f.other = d.lvo === "1" && !S.f.other; saveDraft(); render(); document.querySelector('[data-lvo="1"]')?.focus({ preventScroll: true }); return; }
   if (d.partyadd) { S.f.party = { ...(S.f.party || {}), rows: +d.partyadd }; saveDraft(); render(); document.getElementById(`party_t${d.partyadd - 1}n`)?.focus(); return; }
+  if (d.mic) return micClick(d.mic, d.lang);
   if (d.budgetother) { S.f.budget = S.f.budget && !BUDGETS.includes(S.f.budget) ? "" : "ផ្សេងៗ"; saveDraft(); render(); document.getElementById("f_budget")?.focus(); return; }
   if (d.one) { S.f[d.one] = S.f[d.one] === d.v ? "" : d.v; saveDraft(); return render(); }
   if (d.many && d.single) { S.f[d.many] = (S.f[d.many] || []).includes(d.v) ? [] : [d.v]; saveDraft(); render(); if (d.v === "ផ្សេងៗ" && S.f[d.many].length) document.getElementById("f_termOther")?.focus(); return; }
@@ -946,6 +954,61 @@ document.addEventListener("input", (e) => {
   else return;
   saveDraft();
 });
+
+// ---------- voice typing ----------
+// Uses the browser's own speech service (Chrome, Edge). No sound is stored by this page.
+const MIC = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>`;
+const LANGS = [["km-KH", "និយាយខ្មែរ"], ["en-US", "Speak English"]];
+const speech = () => window.SpeechRecognition || window.webkitSpeechRecognition;
+const MICHINT = "ចុច រួចនិយាយ អក្សរនឹងចេញក្នុងប្រអប់";
+let voice = null, micMsg = "";
+function micHTML(k) {
+  if (!speech()) return `<small>ចង់និយាយជំនួសការវាយ? សូមបើកទំព័រនេះក្នុង Chrome ឬ Edge</small>`;
+  const on = voice && voice.k === k ? voice.lang : "";
+  return `<div class="maprow mic" id="mic_${k}">${LANGS.map(([c, n]) => `<button type="button" class="btn${on === c ? " rec" : ""}" data-mic="${k}" data-lang="${c}" aria-pressed="${on === c}">${MIC}${on === c ? "ឈប់" : n}</button>`).join("")}<small role="status">${on ? "● កំពុងស្តាប់… សូមនិយាយ" : micMsg || MICHINT}</small></div>`;
+}
+const drawMic = (k) => { const el = document.getElementById("mic_" + k); if (el) el.outerHTML = micHTML(k); };
+function micEnd(v, msg) { if (voice !== v) return; voice = null; micMsg = msg || ""; drawMic(v.k); }
+function micCancel() { const v = voice; if (!v) return; micEnd(v); try { v.rec.abort(); } catch (e) {} }
+function micStart(k, lang) {
+  micCancel();
+  const v = (voice = { k, lang, rec: null, want: true, quiet: 0 });
+  const listen = () => {
+    const rec = (v.rec = new (speech())()), box = () => document.getElementById("f_" + k);
+    const base = (box()?.value || "").replace(/\s+$/, "");
+    let heard = false, err = "";
+    rec.lang = lang; rec.interimResults = true;
+    // Chrome on Android repeats words in continuous mode, so there it listens one sentence at a time.
+    rec.continuous = !/Android/i.test(navigator.userAgent);
+    rec.onresult = (e) => {
+      if (voice !== v) return;
+      const el = box(); if (!el) return micCancel();
+      const said = [...e.results].map((r) => r[0].transcript.trim()).filter(Boolean).join(" ");
+      if (!said) return;
+      heard = true;
+      el.value = S.f[k] = base + (base ? " " : "") + said;
+      el.classList.remove("bad"); el.scrollTop = el.scrollHeight; saveDraft();
+    };
+    rec.onerror = (e) => { err = e.error; };
+    // The browser stops by itself after a pause: keep listening until the user stops, or two silent rounds.
+    rec.onend = () => {
+      if (voice !== v) return;
+      if (err && err !== "no-speech" && err !== "aborted") return micEnd(v, err === "not-allowed" || err === "service-not-allowed" ? "សូមអនុញ្ញាត Microphone ក្នុង browser រួចចុចម្តងទៀត" : err === "audio-capture" ? "រកមិនឃើញ Microphone ទេ" : err === "language-not-supported" ? "browser នេះមិនស្គាល់ភាសានេះទេ — សូមប្រើ Chrome" : "មិនអាចប្តូរសម្តីទៅជាអក្សរបានទេ — សូមពិនិត្យអ៊ីនធឺណិត ឬប្រើ Chrome");
+      v.quiet = heard ? 0 : v.quiet + 1;
+      if (!v.want || !box() || v.quiet > 1) return micEnd(v);
+      listen();
+    };
+    try { rec.start(); } catch (e) { micEnd(v, "មិនអាចបើក Microphone បានទេ"); }
+  };
+  micMsg = ""; listen(); drawMic(k);
+}
+function micClick(k, lang) {
+  if (voice && voice.k === k && voice.lang === lang) { voice.want = false; voice.rec.stop(); return; }
+  micStart(k, lang);
+}
+// Typing by hand takes over from the microphone; leaving the page turns it off.
+document.addEventListener("input", (e) => { if (voice && e.target.id === "f_" + voice.k) micCancel(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) micCancel(); });
 
 // ---------- attachments ----------
 // Large photos are shrunk before upload so the artifact's storage lasts longer.
