@@ -131,6 +131,8 @@ section.card h2{font-size:16px;margin-bottom:12px;color:var(--blue)}
 input,select,textarea{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:16px;min-height:44px;width:100%}
 textarea{min-height:88px;resize:vertical}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
+.budget{display:flex;align-items:center;gap:8px;max-width:320px;margin-top:4px}
+.budget input{font-weight:400}
 .chip{background:var(--chip);border:1px solid transparent;border-radius:999px;padding:7px 14px;min-height:40px;font-size:14px}
 .chip[aria-pressed=true]{background:#007f7f;color:#fff}
 .grp{font-size:13px;color:var(--mut);margin:10px 0 6px;width:100%}
@@ -253,6 +255,8 @@ const YN = ["មាន", "គ្មាន", "ត្រូវធ្វើ"];
 
 // How the site photos are sized in the PDF and Word file. The first is the default.
 const FITS = ["ស្មើគ្នា (កាត់គែម)", "ស្មើគ្នា (រូបពេញ)", "តាមទំហំដើម"];
+// Optional. f.budget is one of these ranges, or "7500$" typed under "ផ្សេងៗ" ("ផ្សេងៗ" alone until a number is typed).
+const BUDGETS = ["0-999$", "1000$-2999$", "3000$-5000$"];
 const GENERAL = { t: "ព័ត៌មានទូទៅ", f: [
   T("name", "ឈ្មោះគម្រោង", { req: 1, wide: 1, ph: "ឧ. ឃ្លាំងដាក់សម្ភារៈរដ្ឋបាល" }),
   MANY("terms", "ទីតាំងអនុវត្តគម្រោង (ចំណត) — ជ្រើសតែមួយ", TERMS, { req: 1, single: 1 }),
@@ -266,7 +270,7 @@ const GENERAL = { t: "ព័ត៌មានទូទៅ", f: [
   T("contact", "អ្នកទំនាក់ទំនង", { req: 1 }),
   T("phone", "លេខទូរស័ព្ទ", { it: "tel" }),
   D("due", "កាលបរិច្ឆេទតម្រូវឲ្យដាក់ប្រើប្រាស់", { req: 1, future: 1 }),
-  T("budget", "ថវិកាប៉ាន់ស្មាន / ប្រភពថវិកា"),
+  { k: "budget", l: "ថវិកាប៉ាន់ស្មាន", t: "budget", wide: 1 },
   A("purpose", "គោលបំណង និងហេតុផលនៃគម្រោង", { req: 1 }),
 ] };
 const NEEDS = { t: "តម្រូវការរបស់អ្នក", note: "សរសេរម្តងមួយជួរ ហើយបែងចែក «ចាំបាច់» និង «គួរមាន» ដើម្បីកំណត់ដែនការងារឲ្យច្បាស់មុនចាប់ផ្តើមសិក្សា", f: [{ k: "needs", t: "needs", wide: 1 }, A("prefs", "សម្ភារៈ ពណ៌ ឬរចនាបថដែលចូលចិត្ត (បើមាន)")] };
@@ -394,6 +398,10 @@ function field(fd) {
       return `<label class="f${w}">${lab}<textarea id="f_${fd.k}" data-k="${fd.k}" placeholder="${esc(fd.ph || "")}">${esc(v)}</textarea></label>`;
     case "one":
       return `<div class="f${w}">${lab}<div class="chips">${fd.opts.map((o) => chipHTML(fd.k, o, (v || fd.def) === o, 1)).join("")}</div>${fd.warn && v === fd.warn ? `<div class="alert">${esc(fd.warnText)}</div>` : ""}</div>`;
+    case "budget": {
+      const oth = !!v && !BUDGETS.includes(v);
+      return `<div class="f${w}">${lab}<div class="chips">${BUDGETS.map((o) => chipHTML(fd.k, o, v === o, 1)).join("")}<button type="button" class="chip" data-budgetother="1" aria-pressed="${oth}">ផ្សេងៗ</button></div>${oth ? `<label class="budget"><input id="f_${fd.k}" data-budget="1" type="text" inputmode="numeric" value="${esc(v === "ផ្សេងៗ" ? "" : v.replace(/\$$/, ""))}" placeholder="បំពេញតួលេខ ឧ. 7500" aria-label="ថវិកាប៉ាន់ស្មាន គិតជាដុល្លារ"><b>$</b></label>` : ""}<small>បើមិនដឹង សូមរំលងផ្នែកនេះ</small></div>`;
+    }
     case "many":
       return `<div class="f${w}">${lab}<div class="chips"${fd.single ? ' role="radiogroup"' : ""}>${fd.opts.map((o) => chipHTML(fd.k, o, (v || []).includes(o), 0, fd.single)).join("")}</div></div>`;
     case "groups":
@@ -844,6 +852,7 @@ document.addEventListener("click", async (e) => {
   // «ផ្សេងៗ» on/off; while it is on, any other level card goes back to the automatic level.
   if (d.lvo) { S.f.other = d.lvo === "1" && !S.f.other; saveDraft(); render(); document.querySelector('[data-lvo="1"]')?.focus({ preventScroll: true }); return; }
   if (d.partyadd) { S.f.party = { ...(S.f.party || {}), rows: +d.partyadd }; saveDraft(); render(); document.getElementById(`party_t${d.partyadd - 1}n`)?.focus(); return; }
+  if (d.budgetother) { S.f.budget = S.f.budget && !BUDGETS.includes(S.f.budget) ? "" : "ផ្សេងៗ"; saveDraft(); render(); document.getElementById("f_budget")?.focus(); return; }
   if (d.one) { S.f[d.one] = S.f[d.one] === d.v ? "" : d.v; saveDraft(); return render(); }
   if (d.many && d.single) { S.f[d.many] = (S.f[d.many] || []).includes(d.v) ? [] : [d.v]; saveDraft(); render(); if (d.v === "ផ្សេងៗ" && S.f[d.many].length) document.getElementById("f_termOther")?.focus(); return; }
   if (d.many) { const a = S.f[d.many] || []; S.f[d.many] = a.includes(d.v) ? a.filter((x) => x !== d.v) : [...a, d.v]; saveDraft(); return render(); }
@@ -924,7 +933,12 @@ document.addEventListener("input", (e) => {
   const el = e.target, d = el.dataset;
   if (el.id === "q") { S.q = el.value; const l = $("#rqList"); if (l) l.innerHTML = listHTML(); return; }
   if (el.id === "confirm") { S.confirm = el.checked; const s = document.querySelector("[data-submit]"); if (s) s.disabled = !S.confirm; return; }
-  if (d.k) { S.f[d.k] = el.value; el.classList.remove("bad"); if (S.type === "C" && /^(floors|area|buildings)$/.test(d.k)) { const lv = document.querySelector(".level"); if (lv) { const l = level(S.f); [...lv.children].forEach((c, i) => c.classList.toggle("on", "SMLO"[i] === l)); const n = document.getElementById("lvnote"); if (n) n.textContent = lvNote(l); } } }
+  if (d.budget) {
+    const n = el.value.replace(/[០-៩]/g, (c) => c.charCodeAt(0) - 0x17e0).replace(/\D/g, "");
+    if (n !== el.value) el.value = n;
+    S.f.budget = n ? n + "$" : "ផ្សេងៗ";
+  }
+  else if (d.k) { S.f[d.k] = el.value; el.classList.remove("bad"); if (S.type === "C" && /^(floors|area|buildings)$/.test(d.k)) { const lv = document.querySelector(".level"); if (lv) { const l = level(S.f); [...lv.children].forEach((c, i) => c.classList.toggle("on", "SMLO"[i] === l)); const n = document.getElementById("lvnote"); if (n) n.textContent = lvNote(l); } } }
   else if (d.grid) { S.f[d.grid] = { ...(S.f[d.grid] || {}), [d.r + d.c]: el.value }; }
   else if (d.condnote !== undefined) { const g = (S.f.cond = { ...(S.f.cond || {}) }); g[d.condnote] = { ...(g[d.condnote] || {}), n: el.value }; }
   else if (d.need !== undefined) { const n = S.f.needs && S.f.needs.length ? [...S.f.needs] : [{ t: "", p: "ចាំបាច់" }]; n[d.need] = { ...n[d.need], t: el.value }; S.f.needs = n; }
