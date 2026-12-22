@@ -615,7 +615,7 @@ function render() {
     else { const ds = Object.entries(a.dataset); if (ds.length) key = ds.map(([k, v]) => `[data-${k}="${CSS.escape(v)}"]`).join(""); }
   }
   $("#app").innerHTML = S.view === "new" ? viewNew() : S.view === "dash" ? viewDash() : viewList();
-  if (voice && !document.getElementById("f_" + voice.k)) micCancel();
+  if (voice && voice.st !== "busy" && !document.getElementById("f_" + voice.k)) micCancel();
   if (key) { const el = document.querySelector(key); if (el) { el.focus({ preventScroll: true }); if (el.id === "q") el.setSelectionRange?.(el.value.length, el.value.length); } }
 }
 
@@ -956,23 +956,91 @@ document.addEventListener("input", (e) => {
 });
 
 // ---------- voice typing ----------
-// Uses the browser's own speech service (Chrome, Edge). No sound is stored by this page.
+// Uses the browser's own speech service (Chrome, Edge). Where that has no Khmer (iPhone) or does not exist (Firefox),
+// the page records up to a minute and Code.gs has Google Gemini write it down. No sound is stored by this page.
 const MIC = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>`;
 const LANGS = [["km-KH", "និយាយខ្មែរ"], ["en-US", "Speak English"]];
+const RECMAX = 60;
+const MICDENY = "សូមអនុញ្ញាត Microphone ក្នុង browser រួចចុចម្តងទៀត", MICNONE = "រកមិនឃើញ Microphone ទេ — សូមភ្ជាប់ Microphone ឬកាស រួចចុចម្តងទៀត";
+const canRec = () => !!(window.MediaRecorder && navigator.mediaDevices?.getUserMedia);
+const byGemini = (lang) => !speech() || (IOS && lang === "km-KH");
 // Every browser on iPhone and iPad uses Apple's speech service, which has no Khmer.
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 const NOSOUND = "មិនឮសំឡេងទេ — សូមពិនិត្យថា Microphone បានភ្ជាប់ និងមិនបានបិទសំឡេង";
 const speech = () => window.SpeechRecognition || window.webkitSpeechRecognition;
 const MICHINT = "ចុច រួចនិយាយ អក្សរនឹងចេញក្នុងប្រអប់";
 let voice = null, micMsg = "";
+const recText = (v) => (v.st === "rec" ? `● កំពុងថត… សូមនិយាយ រួចចុច «ឈប់» (នៅសល់ ${km(v.left)} វិនាទី)` : v.st === "busy" ? "កំពុងប្តូរសំឡេងទៅជាអក្សរ… សូមរង់ចាំបន្តិច" : "សូមចុច Allow ដើម្បីប្រើ Microphone");
 function micHTML(k) {
-  if (!speech()) return `<small>ចង់និយាយជំនួសការវាយ? សូមបើកទំព័រនេះក្នុង Chrome ឬ Edge</small>`;
-  const on = voice && voice.k === k ? voice.lang : "";
-  return `<div class="maprow mic" id="mic_${k}">${LANGS.filter(([c]) => !IOS || c !== "km-KH").map(([c, n]) => `<button type="button" class="btn${on === c ? " rec" : ""}" data-mic="${k}" data-lang="${c}" aria-pressed="${on === c}">${MIC}${on === c ? "ឈប់" : n}</button>`).join("")}<small role="status">${on ? "● កំពុងស្តាប់… សូមនិយាយ" : micMsg || (IOS ? "iPhone មិនទាន់ស្គាល់សំឡេងខ្មែរទេ — ភាសាខ្មែរ សូមវាយ ឬប្រើ Chrome លើ Android ឬកុំព្យូទ័រ" : MICHINT)}</small></div>`;
+  const langs = LANGS.filter(([c]) => !byGemini(c) || canRec());
+  if (!langs.length) return `<small>ចង់និយាយជំនួសការវាយ? សូមបើកទំព័រនេះក្នុង Chrome ឬ Edge</small>`;
+  const v = voice && voice.k === k ? voice : null, on = v && v.st !== "busy" ? v.lang : "", busy = v && v.st === "busy";
+  const hint = MICHINT + (langs.some(([c]) => byGemini(c)) ? "។ សំឡេងត្រូវផ្ញើទៅ Google Gemini — កុំនិយាយព័ត៌មានសម្ងាត់" : "");
+  return `<div class="maprow mic" id="mic_${k}">${langs.map(([c, n]) => `<button type="button" class="btn${on === c ? " rec" : ""}" data-mic="${k}" data-lang="${c}" aria-pressed="${on === c}"${busy ? " disabled" : ""}>${MIC}${on === c ? "ឈប់" : n}</button>`).join("")}<small role="status">${v ? (v.gem ? recText(v) : "● កំពុងស្តាប់… សូមនិយាយ") : micMsg || hint}</small></div>`;
 }
 const drawMic = (k) => { const el = document.getElementById("mic_" + k); if (el) el.outerHTML = micHTML(k); };
 function micEnd(v, msg) { if (voice !== v) return; clearTimeout(v.timer); voice = null; micMsg = msg || ""; drawMic(v.k); }
-function micCancel() { const v = voice; if (!v) return; micEnd(v); try { v.rec.abort(); } catch (e) {} }
+function micCancel() { const v = voice; if (!v) return; micEnd(v); if (v.gem) return v.off?.(); try { v.rec.abort(); } catch (e) {} }
+// The recorded sound as 16 kHz mono WAV in base64: the one format every service reads. "" when it is silent.
+async function toWav(blob) {
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  let a;
+  try { const raw = await blob.arrayBuffer(); a = await new Promise((ok, no) => { const p = ctx.decodeAudioData(raw, ok, no); p?.catch?.(no); }); } finally { ctx.close?.(); }
+  const src = a.getChannelData(0), step = a.sampleRate / 16000, n = Math.min(Math.floor(src.length / step), 16000 * (RECMAX + 2)), out = new DataView(new ArrayBuffer(44 + n * 2));
+  let peak = 0;
+  for (let i = 0; i < n; i++) {
+    const from = Math.floor(i * step), to = Math.max(from + 1, Math.floor((i + 1) * step));
+    let s = 0; for (let j = from; j < to; j++) s += src[j]; s /= to - from;
+    peak = Math.max(peak, Math.abs(s));
+    out.setInt16(44 + i * 2, Math.max(-1, Math.min(1, s)) * 32767, true);
+  }
+  if (peak < 0.01) return "";
+  const str = (o, t) => [...t].forEach((c, i) => out.setUint8(o + i, c.charCodeAt(0)));
+  str(0, "RIFF"); out.setUint32(4, 36 + n * 2, true); str(8, "WAVEfmt "); out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 1, true);
+  out.setUint32(24, 16000, true); out.setUint32(28, 32000, true); out.setUint16(32, 2, true); out.setUint16(34, 16, true); str(36, "data"); out.setUint32(40, n * 2, true);
+  return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = no; r.readAsDataURL(new Blob([out.buffer])); });
+}
+const NOKEY = "មុខងារនេះមិនទាន់រៀបចំរួចទេ — សូមវាយអក្សរ";
+let gemOk = false;
+async function recStart(k, lang) {
+  micCancel();
+  const v = (voice = { k, lang, gem: 1, st: "ask", left: RECMAX }), type = S.type;
+  micMsg = ""; drawMic(k);
+  // Without a key on the server, say so at once instead of after the person has spoken (an empty sound is refused with "bad audio").
+  if (!gemOk) gas("transcribe", "", lang).catch((e) => { if (/no key/.test(e?.message || e)) { if (voice === v) { micEnd(v, NOKEY); v.off?.(); } } else if (/bad audio/.test(e?.message || e)) gemOk = true; });
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { return micEnd(v, e.name === "NotFoundError" ? MICNONE : MICDENY); }
+  const quiet = () => stream.getTracks().forEach((t) => t.stop());
+  if (voice !== v) return quiet();
+  const parts = [], rec = (v.rec = new MediaRecorder(stream));
+  let tick = 0, done = false;
+  v.off = () => { clearInterval(tick); try { if (rec.state !== "inactive") rec.stop(); } catch (e) {} quiet(); };
+  const finish = async () => {
+    if (done) return; done = true; v.off();
+    if (voice !== v) return;
+    try {
+      const wav = await toWav(new Blob(parts, { type: rec.mimeType }));
+      const said = wav && (await Promise.race([gas("transcribe", wav, lang), new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 60000))]));
+      if (voice !== v) return;
+      if (!said) return micEnd(v, NOSOUND);
+      if (S.type === type && !S.sent) {
+        const base = String(S.f[k] || "").replace(/\s+$/, ""), el = document.getElementById("f_" + k);
+        S.f[k] = base + (base ? " " : "") + said;
+        if (el) { el.value = S.f[k]; el.classList.remove("bad"); el.scrollTop = el.scrollHeight; }
+        saveDraft();
+      }
+      micEnd(v);
+    } catch (e) {
+      const m = String(e?.message || e);
+      micEnd(v, /no key/.test(m) ? NOKEY : /limit/.test(m) ? "ប្រើអស់កម្រិតសម្រាប់ពេលនេះហើយ — សូមសាកម្តងទៀតពេលក្រោយ ឬវាយអក្សរ" : "មិនអាចប្តូរសំឡេងទៅជាអក្សរបានទេ — សូមសាកម្តងទៀត ឬវាយអក្សរ");
+    }
+  };
+  rec.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
+  rec.onstop = finish;
+  v.stop = () => { if (v.st !== "rec") return; v.st = "busy"; drawMic(k); v.off(); setTimeout(finish, 2000); };
+  rec.start(); v.st = "rec"; drawMic(k);
+  tick = setInterval(() => { v.left--; const s = document.querySelector(`#mic_${k} small`); if (s) s.textContent = recText(v); if (v.left <= 0) v.stop(); }, 1000);
+}
 function micStart(k, lang) {
   micCancel();
   const v = (voice = { k, lang, rec: null, want: true, quiet: 0 });
@@ -999,7 +1067,7 @@ function micStart(k, lang) {
     // The browser stops by itself after a pause: keep listening until the user stops, or two silent rounds.
     rec.onend = () => {
       if (voice !== v) return;
-      if (err && err !== "no-speech" && err !== "aborted") return micEnd(v, err === "not-allowed" || err === "service-not-allowed" ? "សូមអនុញ្ញាត Microphone ក្នុង browser រួចចុចម្តងទៀត" : err === "audio-capture" ? "រកមិនឃើញ Microphone ទេ — សូមភ្ជាប់ Microphone ឬកាស រួចចុចម្តងទៀត" : err === "language-not-supported" ? "browser នេះមិនស្គាល់ភាសានេះទេ — សូមប្រើ Chrome" : "មិនអាចប្តូរសម្តីទៅជាអក្សរបានទេ — សូមពិនិត្យអ៊ីនធឺណិត ឬប្រើ Chrome");
+      if (err && err !== "no-speech" && err !== "aborted") return micEnd(v, err === "not-allowed" || err === "service-not-allowed" ? MICDENY : err === "audio-capture" ? MICNONE : err === "language-not-supported" ? "browser នេះមិនស្គាល់ភាសានេះទេ — សូមប្រើ Chrome" : "មិនអាចប្តូរសម្តីទៅជាអក្សរបានទេ — សូមពិនិត្យអ៊ីនធឺណិត ឬប្រើ Chrome");
       v.quiet = heard ? 0 : v.quiet + 1;
       if (!v.want || !box()) return micEnd(v);
       if (v.quiet > 1) return micEnd(v, v.any ? "" : NOSOUND);
@@ -1014,17 +1082,19 @@ function micStart(k, lang) {
 }
 // Off at once: some phones never report that they stopped, so nothing here waits for that.
 function micStop() {
-  const v = voice; v.want = false; v.tail = true; micEnd(v);
+  const v = voice;
+  if (v.gem) return v.st === "ask" ? micCancel() : v.stop();
+  v.want = false; v.tail = true; micEnd(v);
   try { v.rec.stop(); } catch (e) {}
   setTimeout(() => { v.tail = false; try { v.rec.abort(); } catch (e) {} }, 1500);
 }
 function micClick(k, lang) {
   if (voice && voice.k === k && voice.lang === lang) { return micStop(); }
-  micStart(k, lang);
+  if (byGemini(lang)) recStart(k, lang); else micStart(k, lang);
 }
 // Typing by hand takes over from the microphone; leaving the page turns it off.
-document.addEventListener("input", (e) => { if (voice && e.target.id === "f_" + voice.k) micCancel(); });
-document.addEventListener("visibilitychange", () => { if (document.hidden) micCancel(); });
+document.addEventListener("input", (e) => { if (voice && !voice.gem && e.target.id === "f_" + voice.k) micCancel(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden && voice) voice.gem ? voice.st === "rec" && voice.stop() : micCancel(); });
 
 // ---------- attachments ----------
 // Large photos are shrunk before upload so the artifact's storage lasts longer.
