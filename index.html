@@ -72,7 +72,7 @@ nav .teambtn:hover{opacity:1;text-decoration:underline}
 .mpin{color:#c0392b;filter:drop-shadow(0 2px 2px rgba(0,0,0,.5))}
 .party{margin-top:8px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px 18px}
 .party fieldset{border:1px solid var(--line);border-radius:12px;padding:8px 12px 12px;margin:0;display:flex;flex-direction:column;gap:8px}
-.party legend{padding:0 6px;font-size:14px;color:var(--blue);font-weight:700}
+.party legend{padding:0 6px;max-width:100%;overflow-wrap:anywhere;font-size:14px;color:var(--blue);font-weight:700}
 .party .prow{display:grid;grid-template-columns:3fr 2fr;gap:8px}
 .maprow{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-top:4px}
 .maprow a{color:var(--blue);font-size:14px;padding:10px 0}
@@ -245,6 +245,8 @@ const MANY = (k, l, opts, o = {}) => ({ k, l, t: "many", opts, wide: 1, ...o });
 const FILES = (k, l, accept, o = {}) => ({ k, l, t: "files", accept, wide: 1, ...o });
 // Participants, stored flat like the other grids: f.party = { co, t0n, t0r, c0n, c0r, …, rows }.
 const PMAX = 6, SIDES = [["t", "ក្រុមការងារបច្ចេកទេស"], ["c", "ក្រុមហ៊ុនសាងសង់"]];
+// The second side is titled with the company or department typed in the form.
+const sideTitle = (g, s, t) => (s === "c" && String(g?.co || "").trim()) || t;
 const partyOf = (g, s) => Array.from({ length: PMAX }, (_, i) => ({ n: String(g?.[s + i + "n"] || "").trim(), r: String(g?.[s + i + "r"] || "").trim() })).filter((x) => x.n || x.r);
 const YN = ["មាន", "គ្មាន", "ត្រូវធ្វើ"];
 
@@ -417,7 +419,7 @@ function field(fd) {
     case "party": {
       const g = v || {}, n = Math.min(PMAX, Math.max(2, +g.rows || 0));
       const inp = (r, c, ph, al) => `<input id="party_${r}${c}" data-grid="party" data-r="${r}" data-c="${c}" value="${esc(g[r + c])}" placeholder="${ph}" aria-label="${al}">`;
-      return `<div class="f wide">${lab}${inp("co", "", "ឈ្មោះក្រុមហ៊ុនសាងសង់", "ឈ្មោះក្រុមហ៊ុនសាងសង់")}<div class="party">${SIDES.map(([s, t]) => `<fieldset><legend>${t}</legend>${Array.from({ length: n }, (_, i) => `<div class="prow">${inp(s + i, "n", "ឈ្មោះ", `${t} ឈ្មោះទី ${km(i + 1)}`)}${inp(s + i, "r", "តួនាទី", `${t} តួនាទីទី ${km(i + 1)}`)}</div>`).join("")}</fieldset>`).join("")}</div><div class="maprow">${n < PMAX ? `<button type="button" class="btn" data-partyadd="${n + 1}">+ បន្ថែមជួរ</button>` : ""}<small>ហត្ថលេខា ចុះដោយដៃលើឯកសារ PDF / Word (រហូតដល់ ៦ នាក់ក្នុងមួយក្រុម)</small></div></div>`;
+      return `<div class="f wide">${lab}${inp("co", "", "ឈ្មោះក្រុមហ៊ុនសាងសង់ ឬនាយកដ្ឋានផ្សេង", "ឈ្មោះក្រុមហ៊ុនសាងសង់ ឬនាយកដ្ឋានផ្សេង")}<div class="party">${SIDES.map(([s, t]) => `<fieldset><legend data-side="${s}">${esc(sideTitle(g, s, t))}</legend>${Array.from({ length: n }, (_, i) => `<div class="prow">${inp(s + i, "n", "ឈ្មោះ", `${t} ឈ្មោះទី ${km(i + 1)}`)}${inp(s + i, "r", "តួនាទី", `${t} តួនាទីទី ${km(i + 1)}`)}</div>`).join("")}</fieldset>`).join("")}</div><div class="maprow">${n < PMAX ? `<button type="button" class="btn" data-partyadd="${n + 1}">+ បន្ថែមជួរ</button>` : ""}<small>ហត្ថលេខា ចុះដោយដៃលើឯកសារ PDF / Word (រហូតដល់ ៦ នាក់ក្នុងមួយក្រុម)</small></div></div>`;
     }
     case "needs": {
       const rows = v && v.length ? v : [{ t: "", p: "ចាំបាច់" }];
@@ -449,7 +451,7 @@ function fmt(fd, v) {
     case "fc": return ROWS_FC.map(([r, n, u]) => { const xs = YRS.map((y, i) => (v[r + i] ? `${y} ${v[r + i]}` : "")).filter(Boolean); return xs.length ? `${n} (${u}): ${xs.join(" · ")}` : ""; }).filter(Boolean).join("\n");
     case "ves": return VES.map(([r, n]) => { const xs = VCOL.map((c, i) => (v[r + i] ? `${c} ${v[r + i]}` : "")).filter(Boolean); return xs.length ? `${n}: ${xs.join(" · ")}` : ""; }).filter(Boolean).join("\n");
     case "cond": return ELEM.map((e, i) => { const x = v[i]; return x && (x.s || x.a || x.n) ? `${e}: ${[x.s, x.a, x.n].filter(Boolean).join(" · ")}` : ""; }).filter(Boolean).join("\n");
-    case "party": return SIDES.map(([s, t]) => { const xs = partyOf(v, s).map((x) => [x.n, x.r].filter(Boolean).join(" — ")), co = s === "c" ? String(v.co || "").trim() : ""; return xs.length || co ? `${t}${co ? " " + co : ""}${xs.length ? "៖ " + xs.join(", ") : ""}` : ""; }).filter(Boolean).join("\n");
+    case "party": return SIDES.map(([s, t]) => { const xs = partyOf(v, s).map((x) => [x.n, x.r].filter(Boolean).join(" — ")), co = s === "c" ? String(v.co || "").trim() : ""; return xs.length || co ? `${sideTitle(v, s, t)}${xs.length ? "៖ " + xs.join(", ") : ""}` : ""; }).filter(Boolean).join("\n");
     case "needs": return v.filter((r) => r.t).map((r) => `• ${r.t} (${r.p})`).join("\n");
     case "rooms": return v.filter((r) => r.n).map((r) => `• ${r.n}${r.q ? " × " + r.q : ""}${r.a ? " · " + r.a + " m²" : ""}${r.u ? " · " + r.u + " នាក់" : ""}`).join("\n");
     case "level": return "";
@@ -652,7 +654,7 @@ const partHTML = (B, M, g, kind) => {
   const T6 = partyOf(g, "t"), C6 = partyOf(g, "c"), co = String(g?.co || "").trim();
   const cols = [["ឈ្មោះ", 21], ["តួនាទី", 14], ["ហត្ថលេខា", 15]], six = (fn) => [...cols, ...cols].map(fn).join("");
   const c = "text-align:center;vertical-align:middle;";
-  return `<div class="part"><p style="text-align:center;${M}font-size:11pt;margin:10pt 0 4pt;page-break-after:avoid">ភាគីចូលរួម</p><table><tr><td colspan="3" style="${c}width:50%;${M}font-size:9.5pt">${kp("ក្រុមការងារបច្ចេកទេស")}</td><td colspan="3" style="${c}width:50%;${M}font-size:9.5pt">${kp(`ក្រុមហ៊ុនសាងសង់${co ? ` <span style="${B}font-weight:normal;font-size:11pt">${esc(co)}</span>` : ".".repeat(28)}`)}</td></tr><tr>${six(([n, w]) => `<td style="${c}width:${w}%">${kp(`<b>${n}</b>`)}</td>`)}</tr>${Array.from({ length: PMAX }, (_, i) => `<tr style="height:21pt">${[T6[i]?.n, T6[i]?.r, "", C6[i]?.n, C6[i]?.r, ""].map((x, j) => `<td style="width:${cols[j % 3][1]}%;height:21pt">${kp(esc(x) || "&nbsp;", i < PMAX - 1)}</td>`).join("")}</tr>`).join("")}</table><p style="margin:0 0 6pt;font-size:4pt">&nbsp;</p></div>`;
+  return `<div class="part"><p style="text-align:center;${M}font-size:11pt;margin:10pt 0 4pt;page-break-after:avoid">ភាគីចូលរួម</p><table><tr><td colspan="3" style="${c}width:50%;${M}font-size:9.5pt">${kp("ក្រុមការងារបច្ចេកទេស")}</td><td colspan="3" style="${c}width:50%;${M}font-size:9.5pt">${kp(esc(co) || "ក្រុមហ៊ុនសាងសង់" + ".".repeat(28))}</td></tr><tr>${six(([n, w]) => `<td style="${c}width:${w}%">${kp(`<b>${n}</b>`)}</td>`)}</tr>${Array.from({ length: PMAX }, (_, i) => `<tr style="height:21pt">${[T6[i]?.n, T6[i]?.r, "", C6[i]?.n, C6[i]?.r, ""].map((x, j) => `<td style="width:${cols[j % 3][1]}%;height:21pt">${kp(esc(x) || "&nbsp;", i < PMAX - 1)}</td>`).join("")}</tr>`).join("")}</table><p style="margin:0 0 6pt;font-size:4pt">&nbsp;</p></div>`;
 };
 const PLACE = ["name", "terms", "termOther", "loc", "map", "sitePhotos"];
 const WORDIMG = "file:///C:/au-form/image";
@@ -1194,6 +1196,10 @@ if (GAPI && !GRUN && location.protocol === "https:") {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
   setInterval(() => check(), 600000);
 }
+// The title of the second participants box follows the name while it is typed.
+document.addEventListener("input", (e) => {
+  if (e.target.id === "party_co") document.querySelector("legend[data-side=c]").textContent = sideTitle({ co: e.target.value }, "c", SIDES[1][1]);
+});
 // "Open Google Maps" opens at the place already in the field.
 document.addEventListener("click", (e) => {
   const a = e.target.closest?.("a[data-gmaps]"); if (a) a.href = mapHref(S.f[a.dataset.gmaps]) || "https://www.google.com/maps";
