@@ -42,6 +42,23 @@ nav .teambtn:hover{opacity:1;text-decoration:underline}
 .modal>div{background:var(--card);color:var(--ink);border-radius:14px;padding:22px;max-width:380px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.3)}
 .modal h2{font-size:18px;margin:0 0 6px}
 .modal #gsi{min-height:44px;margin:14px 0}
+.mapdlg{border:0;padding:0;margin:auto;width:min(900px,calc(100vw - 20px));max-width:none;max-height:none;height:min(720px,calc(100dvh - 20px));background:var(--card);color:var(--ink);border-radius:14px;overflow:hidden}
+.mapdlg::backdrop{background:rgba(10,20,40,.55)}
+.mapdlg form{display:flex;flex-direction:column;height:100%;margin:0}
+.mapdlg .mtop,.mapdlg .mbot{padding:12px 16px;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
+.mapdlg h2{font-size:16px;flex:1 1 100%}
+.mapdlg #mpq{flex:1 1 180px;width:auto}
+.mapdlg .leaflet-control-layers label{padding:4px 0;font-size:14px;line-height:1.5}
+.mapdlg .leaflet-control-layers label>span{display:flex;align-items:center;gap:8px}
+.mapdlg .leaflet-control-layers input{width:18px;height:18px;min-height:0;margin:0;padding:0;top:0}
+.mapdlg .btn{padding:8px 16px}
+#mpmap{flex:1;min-height:160px;background:var(--chip);cursor:crosshair;font-family:inherit}
+#mpmsg{flex:1 1 100%;margin:0;font-size:14px;min-height:1.65em}
+.mapdlg .mbot output{flex:1 1 170px;font-weight:700;font-variant-numeric:tabular-nums}
+.mpin{color:#c0392b;filter:drop-shadow(0 2px 2px rgba(0,0,0,.5))}
+.maprow{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-top:4px}
+.maprow a{color:var(--blue);font-size:14px;padding:10px 0}
+.f>label{font-size:14px;font-weight:700}
 </style>
 <header>
   <div class="wrap">
@@ -210,7 +227,7 @@ const GENERAL = { t: "ព័ត៌មានទូទៅ", f: [
   MANY("terms", "ទីតាំងអនុវត្តគម្រោង (ចំណត) — ជ្រើសតែមួយ", TERMS, { req: 1, single: 1 }),
   T("termOther", "សូមបញ្ជាក់ទីតាំង (ផ្សេងៗ)", { req: 1, wide: 1, ph: "ឧ. ការិយាល័យកណ្តាល ក.ស.ភ", show: (f) => (f.terms || []).includes("ផ្សេងៗ") }),
   T("loc", "ទីតាំងលម្អិត", { wide: 1, ph: "ឧ. ខាងជើងឃ្លាំង CFS ក្បែរច្រកទ្វារលេខ ២" }),
-  T("map", "តំណ Google Maps ឬនិយាមការ (lat, long)", { wide: 1, ph: "https://maps.app.goo.gl/… ឬ 11.5564, 104.9282" }),
+  ({ k: "map", l: "តំណ Google Maps ឬនិយាមការ (lat, long)", t: "map", wide: 1, ph: "https://maps.app.goo.gl/… ឬ 11.5564, 104.9282" }),
   FILES("sitePhotos", "រូបភាពទីតាំង", "image/*", { img: 1 }),
   T("dept", "អង្គភាព / នាយកដ្ឋានស្នើសុំ", { req: 1 }),
   T("contact", "អ្នកទំនាក់ទំនង", { req: 1 }),
@@ -333,6 +350,8 @@ function field(fd) {
   switch (fd.t) {
     case "text": case "num": case "date":
       return `<label class="f${w}">${lab}<input id="f_${fd.k}" data-k="${fd.k}" type="${fd.t === "num" ? "number" : fd.it || fd.t}" ${fd.t === "num" ? `inputmode="decimal" step="any"${fd.neg ? "" : ' min="0"'}` : ""} ${fd.future ? `min="${today()}"` : ""} value="${esc(v)}" placeholder="${esc(fd.ph || "")}"></label>`;
+    case "map":
+      return `<div class="f${w}"><label for="f_${fd.k}">${esc(fd.l)}</label><input id="f_${fd.k}" data-k="${fd.k}" type="text" value="${esc(v)}" placeholder="${esc(fd.ph || "")}"><div class="maprow">${GAS ? `<button type="button" class="btn pri" data-mappick="${fd.k}">ជ្រើសទីតាំងលើផែនទី</button>` : ""}<a href="https://www.google.com/maps" data-gmaps="${fd.k}" target="_blank" rel="noopener">បើក Google Maps ↗</a></div></div>`;
     case "area":
       return `<label class="f${w}">${lab}<textarea id="f_${fd.k}" data-k="${fd.k}" placeholder="${esc(fd.ph || "")}">${esc(v)}</textarea></label>`;
     case "one":
@@ -936,6 +955,80 @@ function loadGsi() {
     s.onload = ok; s.onerror = no; document.head.appendChild(s);
   });
 }
+// ---------- map picker ----------
+// Tap a place on a map (Leaflet: OpenStreetMap streets, Esri satellite; no API key) and its "lat, long" fills the field.
+// Google Maps itself cannot hand a chosen place back to another website without a paid API key.
+let leaf = null;
+const loadLeaflet = () => leaf || (leaf = new Promise((ok, no) => {
+  const base = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.", fail = () => { leaf = null; no(new Error("load failed")); };
+  const c = document.createElement("link"), s = document.createElement("script");
+  c.rel = "stylesheet"; c.href = base + "css"; c.integrity = "sha384-c6Rcwz4e4CITMbu/NBmnNS8yN2sC3cUElMEMfP3vqqKFp7GOYaaBBCqmaWBjmkjb";
+  s.src = base + "js"; s.integrity = "sha384-NElt3Op+9NBMCYaef5HxeJmU4Xeard/Lku8ek6hoPTvYkQPh3zLIrJP7KiRocsxO";
+  c.crossOrigin = s.crossOrigin = "anonymous"; c.onerror = s.onerror = fail;
+  c.onload = () => document.head.append(s); s.onload = () => ok(window.L);
+  document.head.append(c);
+}));
+// Coordinates in "lat, long" or in a full Google Maps link (a short maps.app.goo.gl link does not contain them).
+const parseLL = (v) => {
+  let s = String(v || ""); try { s = decodeURIComponent(s); } catch (e) {}
+  const n = "(-?\\d{1,3}(?:\\.\\d+)?)", m = s.match(new RegExp(`^\\s*${n}\\s*,\\s*${n}\\s*$`)) || s.match(new RegExp(`!3d${n}!4d${n}`)) || s.match(new RegExp(`[?&](?:q|query|ll)=${n},\\s*${n}`)) || s.match(new RegExp(`@${n},${n}`));
+  return m && Math.abs(+m[1]) <= 90 && Math.abs(+m[2]) <= 180 ? [+m[1], +m[2]] : null;
+};
+async function pickMap(k) {
+  const m = document.createElement("dialog"); m.className = "mapdlg"; m.setAttribute("aria-labelledby", "mph");
+  m.innerHTML = `<form><div class="mtop"><h2 id="mph">ជ្រើសទីតាំងគម្រោង</h2><input id="mpq" type="search" aria-label="ស្វែងរកទីកន្លែង" placeholder="ស្វែងរក ឧ. ស្វាយរៀង"><button type="submit" class="btn">ស្វែងរក</button><button type="button" class="btn" id="mpme">ទីតាំងខ្ញុំ</button><p id="mpmsg" class="muted" role="status">កំពុងផ្ទុកផែនទី…</p></div><div id="mpmap"></div><div class="mbot"><output id="mpll"></output><button type="button" class="btn" id="mpx">បោះបង់</button><button type="button" class="btn pri" id="mpok" disabled>យកទីតាំងនេះ</button></div></form>`;
+  document.body.append(m); m.showModal();
+  const el = (id) => m.querySelector("#" + id), msg = (t) => { el("mpmsg").textContent = t; };
+  const HINT = "ចុចលើផែនទី ដើម្បីដាក់សញ្ញា។ អាចអូសសញ្ញា ដើម្បីកែទីតាំង។";
+  let map = null, pin = null, at = null;
+  m.addEventListener("close", () => { map?.remove(); map = null; m.remove(); document.querySelector(`[data-mappick="${k}"]`)?.focus(); });
+  el("mpx").onclick = () => m.close();
+  el("mpok").onclick = () => {
+    S.f[k] = at; saveDraft();
+    const i = document.getElementById("f_" + k); if (i) i.value = at;
+    m.close();
+  };
+  let L; try { L = await loadLeaflet(); } catch (e) { return msg("មិនអាចផ្ទុកផែនទីបានទេ — សូមពិនិត្យអ៊ីនធឺណិត ឬបិទភ្ជាប់តំណ Google Maps ជំនួស"); }
+  if (!m.open) return;
+  const cur = parseLL(S.f[k]);
+  map = L.map(el("mpmap"), { maxZoom: 20 }).setView(cur || [11.5833, 104.9215], cur ? 17 : 13);
+  const sat = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 20, maxNativeZoom: 18, attribution: "Imagery &copy; Esri, Maxar, Earthstar Geographics" });
+  const road = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 20, maxNativeZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(map);
+  L.control.layers({ "ផែនទីផ្លូវ": road, "រូបភាពផ្កាយរណប": sat }, null, { collapsed: false }).addTo(map);
+  const icon = L.divIcon({ className: "mpin", iconSize: [36, 44], iconAnchor: [18, 43], html: '<svg width="36" height="44" viewBox="0 0 36 44"><path d="M18 43C18 43 33 27 33 16a15 15 0 1 0-30 0c0 11 15 27 15 27z" fill="currentColor" stroke="#fff" stroke-width="2"/><circle cx="18" cy="16" r="5.5" fill="#fff"/></svg>' });
+  const put = (p) => {
+    p = L.latLng(p).wrap(); at = `${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}`;
+    if (pin) pin.setLatLng(p); else { pin = L.marker(p, { icon, draggable: true, autoPan: true, alt: "ទីតាំងគម្រោង" }).addTo(map); pin.on("dragend", () => put(pin.getLatLng())); }
+    el("mpll").textContent = at; el("mpok").disabled = false;
+  };
+  map.on("click", (e) => put(e.latlng));
+  if (cur) put(cur);
+  msg(HINT);
+  el("mpme").onclick = () => {
+    if (!navigator.geolocation) return msg("កម្មវិធីរុករកនេះមិនគាំទ្រទីតាំងទេ");
+    msg("កំពុងរកទីតាំងរបស់អ្នក…");
+    navigator.geolocation.getCurrentPosition((g) => { if (!map) return; const p = [g.coords.latitude, g.coords.longitude]; map.setView(p, 17); put(p); msg(`រកឃើញ (លម្អៀងប្រហែល ${km(Math.round(g.coords.accuracy))} ម៉ែត្រ)។ អាចអូសសញ្ញា ដើម្បីកែ។`); },
+      () => msg("មិនអាចរកទីតាំងបានទេ — សូមអនុញ្ញាត Location ឬចុចលើផែនទី"), { enableHighAccuracy: true, timeout: 15000 });
+  };
+  m.querySelector("form").onsubmit = async (e) => {
+    e.preventDefault();
+    const q = el("mpq").value.trim(); if (!q) return;
+    const ll = parseLL(q); if (ll) { map.setView(ll, 17); put(ll); return msg(HINT); }
+    msg("កំពុងស្វែងរក…");
+    try {
+      const r = await (await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=kh&accept-language=km,en&q=" + encodeURIComponent(q))).json();
+      if (!map) return;
+      if (!r[0]) return msg("រកមិនឃើញទេ — សូមសាកឈ្មោះផ្សេង ឬអូសផែនទី");
+      const b = r[0].boundingbox.map(Number); map.fitBounds([[b[0], b[2]], [b[1], b[3]]], { maxZoom: 17 });
+      msg(`${r[0].display_name} — ចុចលើចំណុចពិតប្រាកដ ដើម្បីដាក់សញ្ញា`);
+    } catch (e) { msg("ស្វែងរកមិនបាន — សូមអូសផែនទីជំនួស"); }
+  };
+}
+// "Open Google Maps" opens at the place already in the field.
+document.addEventListener("click", (e) => {
+  const a = e.target.closest?.("a[data-gmaps]"); if (a) a.href = mapHref(S.f[a.dataset.gmaps]) || "https://www.google.com/maps";
+  const b = e.target.closest?.("[data-mappick]"); if (b) pickMap(b.dataset.mappick);
+});
 async function teamSignIn() {
   const m = document.createElement("div"); m.className = "modal"; m.setAttribute("role", "dialog"); m.setAttribute("aria-modal", "true"); m.setAttribute("aria-labelledby", "tmh");
   m.innerHTML = `<div><h2 id="tmh">ចូលសម្រាប់ក្រុមការងារ</h2><p class="muted" style="margin:0;font-size:14px">សម្រាប់តែ Editor អង្គភាពស្ថាបត្យកម្មប៉ុណ្ណោះ។ សូមជ្រើស Gmail ដែលមានក្នុងបញ្ជីក្រុម។</p><div id="gsi"><span class="muted">កំពុងផ្ទុក…</span></div><p id="tmsg" class="muted" role="status" style="margin:0 0 12px;font-size:14px"></p><div class="bar" style="margin:0;justify-content:flex-end"><button class="btn" id="tmclose">បិទ</button></div></div>`;
