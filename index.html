@@ -69,7 +69,7 @@ main{padding:26px 0 60px}
 .steps .done{border-color:var(--blue);color:var(--ink)}
 .steps button.done:hover{background:var(--card)}
 .types{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
-.type{--ac:var(--blue);--tint:light-dark(#eaf1fa,#16263f);position:relative;overflow:hidden;text-align:left;background:var(--card);border:2px solid var(--line);border-radius:16px;padding:22px 20px 18px;min-height:220px;display:flex;flex-direction:column;gap:8px;transition:transform .15s,box-shadow .15s,border-color .15s}
+.type{touch-action:manipulation;user-select:none;--ac:var(--blue);--tint:light-dark(#eaf1fa,#16263f);position:relative;overflow:hidden;text-align:left;background:var(--card);border:2px solid var(--line);border-radius:16px;padding:22px 20px 18px;min-height:220px;display:flex;flex-direction:column;gap:8px;transition:transform .15s,box-shadow .15s,border-color .15s}
 .type::before{content:"";position:absolute;inset:0 0 auto;height:5px;background:var(--ac)}
 .type.t-RN{--ac:var(--warn);--tint:light-dark(#fbf1e3,#33270f)}
 .type.t-C{--ac:var(--teal);--tint:light-dark(#e3f4f4,#0f3033)}
@@ -440,7 +440,7 @@ function viewNew() {
   if (S.step === 0) {
     return bar + `<h2 style="font-size:18px;margin-bottom:6px">តើគម្រោងរបស់អ្នកជាប្រភេទណា?</h2><p class="muted" style="margin:0 0 16px">ជ្រើសម្តង ហើយទម្រង់នឹងបង្ហាញតែសំណួរដែលត្រូវការ។ ព័ត៌មានដែលបានបំពេញ ត្រូវបានរក្សាទុកក្នុងកម្មវិធីរុករកនេះ ទោះបិទទំព័រក៏ដោយ។</p>
       <div class="types">${Object.entries(TYPES).map(([k, t]) => `<button class="type t-${k}" data-type="${k}" aria-pressed="${S.type === k}"><span class="tick" aria-hidden="true">${S.type === k ? "✓" : ""}</span><span class="ic">${t.icon}</span><b>${t.name}</b><small>${t.sub}</small><span class="meta"><span>${km(FLOW[k].length)} ជំហាន</span><span>${k === "C" ? "AU-CS / CM / CL" : t.code}</span></span></button>`).join("")}</div>
-      <div class="bar"><span></span><button class="btn pri" data-next="1" ${S.type ? "" : "disabled"}>បន្ទាប់ →</button></div>`;
+      <div class="bar"><span class="muted">ចុចពីរដងលើប្រភេទ ដើម្បីទៅជំហានបន្ទាប់ភ្លាម</span><button class="btn pri" data-next="1" ${S.type ? "" : "disabled"}>បន្ទាប់ →</button></div>`;
   }
   const last = st.length - 1;
   if (S.step === last) {
@@ -691,7 +691,13 @@ const offMsg = (t) => `<div class="alert">${esc(t)} ${window.claude ? "សូម
 function flash(t) { const s = $("#saved") || $("#miss"); if (s) { s.innerHTML = s.id === "miss" ? `<div class="alert" role="alert">${esc(t)}</div>` : esc(t); } else { const p = document.createElement("div"); p.className = "alert"; p.textContent = t; $("#app").prepend(p); setTimeout(() => p.remove(), 4000); } }
 
 // ---------- events ----------
+let lastPick = { at: -1e9, x: 0, y: 0 };
 document.addEventListener("click", async (e) => {
+  // Double click (or double tap) on a project type goes straight to the next step. Matched by pointer position, because
+  // the first click re-renders the page and can move the cards down (the step bar appears).
+  if (e.detail > 0 && e.timeStamp - lastPick.at < 500 && Math.hypot(e.clientX - lastPick.x, e.clientY - lastPick.y) < 24 && S.type && S.step === 0) {
+    lastPick.at = -1e9; S.step++; saveDraft(); render(); scrollTo({ top: 0 }); return;
+  }
   const b = e.target.closest("button"); if (!b) return;
   const d = b.dataset;
   if (b.id === "tabNew") { S.view = "new"; return render(); }
@@ -712,7 +718,9 @@ document.addEventListener("click", async (e) => {
   }
   if (d.type) {
     if (S.type !== d.type) { const keep = {}; if (S.type) GENERAL.f.forEach((fd) => { if (S.f[fd.k] != null) keep[fd.k] = S.f[fd.k]; }); S.f = keep; S.confirm = false; }
-    S.type = d.type; saveDraft(); return render();
+    S.type = d.type; saveDraft();
+    if (e.detail > 0) lastPick = { at: e.timeStamp, x: e.clientX, y: e.clientY };
+    return render();
   }
   if (d.next) {
     const m = missing();
