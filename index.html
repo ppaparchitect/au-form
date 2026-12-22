@@ -985,7 +985,7 @@ function micStart(k, lang) {
       const el = box(); if (!el) return micCancel();
       const said = [...e.results].map((r) => r[0].transcript.trim()).filter(Boolean).join(" ");
       if (!said) return;
-      heard = true;
+      heard = v.any = true;
       el.value = S.f[k] = base + (base ? " " : "") + said;
       el.classList.remove("bad"); el.scrollTop = el.scrollHeight; saveDraft();
     };
@@ -993,9 +993,10 @@ function micStart(k, lang) {
     // The browser stops by itself after a pause: keep listening until the user stops, or two silent rounds.
     rec.onend = () => {
       if (voice !== v) return;
-      if (err && err !== "no-speech" && err !== "aborted") return micEnd(v, err === "not-allowed" || err === "service-not-allowed" ? "សូមអនុញ្ញាត Microphone ក្នុង browser រួចចុចម្តងទៀត" : err === "audio-capture" ? "រកមិនឃើញ Microphone ទេ" : err === "language-not-supported" ? "browser នេះមិនស្គាល់ភាសានេះទេ — សូមប្រើ Chrome" : "មិនអាចប្តូរសម្តីទៅជាអក្សរបានទេ — សូមពិនិត្យអ៊ីនធឺណិត ឬប្រើ Chrome");
+      if (err && err !== "no-speech" && err !== "aborted") return micEnd(v, err === "not-allowed" || err === "service-not-allowed" ? "សូមអនុញ្ញាត Microphone ក្នុង browser រួចចុចម្តងទៀត" : err === "audio-capture" ? "រកមិនឃើញ Microphone ទេ — សូមភ្ជាប់ Microphone ឬកាស រួចចុចម្តងទៀត" : err === "language-not-supported" ? "browser នេះមិនស្គាល់ភាសានេះទេ — សូមប្រើ Chrome" : "មិនអាចប្តូរសម្តីទៅជាអក្សរបានទេ — សូមពិនិត្យអ៊ីនធឺណិត ឬប្រើ Chrome");
       v.quiet = heard ? 0 : v.quiet + 1;
-      if (!v.want || !box() || v.quiet > 1) return micEnd(v);
+      if (!v.want || !box()) return micEnd(v);
+      if (v.quiet > 1) return micEnd(v, v.any ? "" : "មិនឮសំឡេងទេ — សូមពិនិត្យថា Microphone បានភ្ជាប់ និងមិនបានបិទសំឡេង");
       listen();
     };
     try { rec.start(); } catch (e) { micEnd(v, "មិនអាចបើក Microphone បានទេ"); }
