@@ -119,8 +119,10 @@ textarea{min-height:88px;resize:vertical}
 .bad{outline:2px solid #c0392b}
 .alert{background:light-dark(#fff4e0,#3a2a10);color:var(--warn);border-radius:10px;padding:10px 14px;font-size:14px;margin-top:8px}
 .level{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
-.level div{flex:1 1 160px;border:2px solid var(--line);border-radius:12px;padding:12px;font-size:14px}
-.level div.on{border-color:var(--teal);background:light-dark(#e6f4f4,#123336)}
+.level>*{flex:1 1 160px;border:2px solid var(--line);border-radius:12px;padding:12px;font-size:14px;line-height:1.65;text-align:left;background:none;color:inherit}
+.level button{display:flex;flex-direction:column;justify-content:flex-start}
+.level button:hover{border-color:var(--teal)}
+.level>.on{border-color:var(--teal);background:light-dark(#e6f4f4,#123336)}
 .level b{display:block;font-family:Moul,serif;font-weight:400;font-size:16px}
 .bar{display:flex;justify-content:space-between;gap:10px;margin-top:10px;flex-wrap:wrap}
 .btn{border:0;border-radius:10px;padding:10px 22px;min-height:44px;background:var(--chip)}
@@ -203,9 +205,12 @@ const TYPES = {
   C: { name: "សាងសង់ថ្មី", sub: "កម្រិតតូច កណ្តាល ឬធំ — ប្រព័ន្ធកំណត់ឲ្យដោយស្វ័យប្រវត្តិ", code: "AU-C",
     icon: '<svg viewBox="0 0 56 56" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M10 48V12h4l30 8M14 12v36"/><path d="M40 20v8"/><rect x="34" y="28" width="12" height="8"/><path d="M4 48h48"/><rect x="22" y="34" width="10" height="14"/></svg>' },
 };
-const LV = { S: { n: "កម្រិតតូច", d: "១ ជាន់ និងតិចជាង ១០០ m²" }, M: { n: "កម្រិតកណ្តាល", d: "២–៣ ជាន់ ឬ ១០០–១ ០០០ m²" }, L: { n: "កម្រិតធំ", d: "លើស ៣ ជាន់ ឬលើស ១ ០០០ m² ឬជាប់ទឹក ឬច្រើនអគារ" } };
-const lvNote = (l) => `ទម្រង់ AU-C${l} · ${l === "S" ? "សំណួរតិច" : l === "M" ? "បន្ថែមទិន្នន័យទីតាំង កម្មវិធីបន្ទប់ និង MEP" : "បន្ថែមហេតុផលគម្រោង ការអនុញ្ញាត និងហានិភ័យ"}`;
+// Levels S/M/L follow from the size; O is picked by hand.
+const isO = (f) => level(f) === "O", big = (f) => /[ML]/.test(level(f));
+const LV = { S: { n: "កម្រិតតូច", d: "១ ជាន់ និងតិចជាង ១០០ m²" }, M: { n: "កម្រិតកណ្តាល", d: "២–៣ ជាន់ ឬ ១០០–១ ០០០ m²" }, L: { n: "កម្រិតធំ", d: "លើស ៣ ជាន់ ឬលើស ១ ០០០ m² ឬជាប់ទឹក ឬច្រើនអគារ" }, O: { n: "ផ្សេងៗ", d: "បង់តុង ទូអូស្កូ … (ចុចដើម្បីជ្រើស)" } };
+const lvNote = (l) => `ទម្រង់ AU-C${l} · ${l === "O" ? "សំណង់ពិសេស មិនគិតតាមចំនួនជាន់ និងផ្ទៃក្រឡា" : l === "S" ? "សំណួរតិច" : l === "M" ? "បន្ថែមទិន្នន័យទីតាំង កម្មវិធីបន្ទប់ និង MEP" : "បន្ថែមហេតុផលគម្រោង ការអនុញ្ញាត និងហានិភ័យ"}`;
 const level = (f) => {
+  if (f.other) return "O"; // special structure (pontoon, kiosk …), chosen by the requester
   const fl = +f.floors || 0, a = +f.area || 0, nb = +f.buildings || 1;
   if (f.water === "បាទ / ចាស" || fl > 3 || a > 1000 || nb > 1) return "L";
   if (fl >= 2 || a >= 100) return "M";
@@ -292,22 +297,27 @@ const FLOW = {
     ["តម្រូវការ", [NEEDS, attSec("RN")]],
   ],
   C: [
-    ["ទំហំ", [{ t: "ទំហំសំណង់", note: "បំពេញ ៤ ចំណុចនេះ ប្រព័ន្ធនឹងកំណត់កម្រិតគម្រោង ហើយបង្ហាញតែសំណួរដែលពាក់ព័ន្ធ", f: [
-      N("floors", "ចំនួនជាន់", { req: 1 }), N("area", "ផ្ទៃក្រឡាសរុបប៉ាន់ស្មាន (m²)", { req: 1 }), N("buildings", "ចំនួនអគារ"),
+    ["ទំហំ", [{ t: "ទំហំសំណង់", note: "បំពេញ ៤ ចំណុចនេះ ប្រព័ន្ធនឹងកំណត់កម្រិតគម្រោង ហើយបង្ហាញតែសំណួរដែលពាក់ព័ន្ធ។ សំណង់ពិសេស ដូចជា បង់តុង ឬទូអូស្កូ សូមចុច «ផ្សេងៗ»", f: [
+      ONE("okind", "ប្រភេទសំណង់", ["បង់តុង", "ទូអូស្កូ", "ផ្សេងៗ"], { req: 1, wide: 1, show: isO }),
+      T("okindOther", "សូមបញ្ជាក់ប្រភេទសំណង់", { req: 1, wide: 1, ph: "ឧ. ប៉មយាម, របង, ជណ្តើរចុះទឹក", show: (f) => isO(f) && f.okind === "ផ្សេងៗ" }),
+      T("osize", "ទំហំប៉ាន់ស្មាន (បណ្តោយ × ទទឹង × កម្ពស់)", { ph: "ឧ. ១២ × ៤ × ៣ m", show: isO }), N("oqty", "ចំនួន", { show: isO }),
+      N("floors", "ចំនួនជាន់", { req: 1, show: (f) => !isO(f) }), N("area", "ផ្ទៃក្រឡាសរុបប៉ាន់ស្មាន (m²)", { req: 1, show: (f) => !isO(f) }), N("buildings", "ចំនួនអគារ", { show: (f) => !isO(f) }),
       ONE("water", "សំណង់ជាប់ទឹក ឬលើស្ពានផែ", ["បាទ / ចាស", "ទេ"]), { k: "lv", t: "level", wide: 1 }] }]],
     ["ព័ត៌មានទូទៅ", [GENERAL]],
     ["សំណង់ និងទីតាំង", [{ t: "ព័ត៌មានសំណង់", f: [
-      T("func", "ប្រភេទសំណង់ និងមុខងារ", { req: 1, wide: 1, ph: "ឧ. ទូអូស្កូសន្តិសុខ, ឃ្លាំង, អគារស្នាក់នៅ" }), N("users", "ចំនួនអ្នកប្រើប្រាស់"),
+      T("func", "ប្រភេទសំណង់ និងមុខងារ", { req: 1, wide: 1, ph: "ឧ. ទូអូស្កូសន្តិសុខ, ឃ្លាំង, អគារស្នាក់នៅ", show: (f) => !isO(f) }),
+      T("func", "មុខងារ និងការប្រើប្រាស់", { req: 1, wide: 1, ph: "ឧ. សម្រាប់ចតទូក, សម្រាប់សន្តិសុខយាមច្រកទ្វារ", show: isO }), N("users", "ចំនួនអ្នកប្រើប្រាស់"),
       ONE("struct", "រចនាសម្ព័ន្ធ", ["បេតុង", "ដែក", "ឥដ្ឋ", "ចល័ត / Prefab", "មិនកំណត់"]),
-      MANY("utils", "តម្រូវការភ្ជាប់", ["អគ្គិសនី", "ទឹកស្អាត", "លូ", "Network"])] },
-      { t: "ទិន្នន័យទីតាំង", show: (f) => level(f) !== "S", f: [N("land", "ទំហំដីសម្រាប់សាងសង់ (m²)"), T("lvl", "នីវ៉ូដី ធៀបនឹងផ្លូវ / ទឹកជំនន់"),
+      MANY("utils", "តម្រូវការភ្ជាប់", ["អគ្គិសនី", "ទឹកស្អាត", "លូ", "Network"]),
+      ONE("bathy", "ផែនទីជម្រៅទឹក", ["មាន", "ត្រូវធ្វើ", "មិនពាក់ព័ន្ធ"], { show: (f) => isO(f) && (f.okind === "បង់តុង" || f.water === "បាទ / ចាស") })] },
+      { t: "ទិន្នន័យទីតាំង", show: big, f: [N("land", "ទំហំដីសម្រាប់សាងសង់ (m²)"), T("lvl", "នីវ៉ូដី ធៀបនឹងផ្លូវ / ទឹកជំនន់"),
         ONE("soil", "ទិន្នន័យដី (ខួងដី)", YN), ONE("asb", "ប្លង់ As-built សំណង់ក្បែរ", ["មាន", "គ្មាន"]), A("under", "បណ្តាញប្រព័ន្ធក្រោមដីមានស្រាប់")] },
       { t: "ហេតុផល និងផែនការ", show: (f) => level(f) === "L", f: [A("master", "ទំនាក់ទំនងជាមួយផែនការមេរបស់ចំណតផែ"), N("users10", "អ្នកប្រើប្រាស់ក្នុងរយៈពេល ១០ ឆ្នាំ"),
         ONE("phased", "អភិវឌ្ឍជាដំណាក់កាល", ["បាទ / ចាស", "ទេ"]), ONE("mode", "ការអនុវត្ត", ["ក.ស.ភ រចនាដោយខ្លួនឯង", "ជួលទីប្រឹក្សា", "Design & Build"]),
         ONE("bathy", "ផែនទីជម្រៅទឹក (បើជាប់ទឹក)", ["មាន", "ត្រូវធ្វើ", "មិនពាក់ព័ន្ធ"])] }]],
     ["តម្រូវការ", [NEEDS,
-      { t: "កម្មវិធីបន្ទប់ (Space program)", show: (f) => level(f) !== "S", f: [{ k: "rooms", t: "rooms", wide: 1 }] },
-      { t: "ប្រព័ន្ធ MEP", show: (f) => level(f) !== "S", f: [MANY("mep", "", ["អគ្គិសនី និងភ្លើង", "ម៉ាស៊ីនត្រជាក់", "ទឹកស្អាត", "លូ និងទឹកភ្លៀង", "ពន្លត់អគ្គិភ័យ", "Network / CCTV", "ម៉ាស៊ីនភ្លើងបម្រុង", "ជណ្តើរយន្ត", "ការពាររន្ទះ", "ប្រព្រឹត្តកម្មទឹកកខ្វក់", "Solar"])] },
+      { t: "កម្មវិធីបន្ទប់ (Space program)", show: big, f: [{ k: "rooms", t: "rooms", wide: 1 }] },
+      { t: "ប្រព័ន្ធ MEP", show: big, f: [MANY("mep", "", ["អគ្គិសនី និងភ្លើង", "ម៉ាស៊ីនត្រជាក់", "ទឹកស្អាត", "លូ និងទឹកភ្លៀង", "ពន្លត់អគ្គិភ័យ", "Network / CCTV", "ម៉ាស៊ីនភ្លើងបម្រុង", "ជណ្តើរយន្ត", "ការពាររន្ទះ", "ប្រព្រឹត្តកម្មទឹកកខ្វក់", "Solar"])] },
       { t: "តម្រូវការផ្សេងៗ", show: (f) => level(f) === "L", f: [MANY("park", "ចំណត", ["រដ្ឋបាល", "ភ្ញៀវ", "ម៉ូតូ", "រថយន្តដឹកទំនិញ"]),
         MANY("permit", "ការអនុញ្ញាតដែលត្រូវការ", ["លិខិតអនុញ្ញាតសាងសង់", "វាយតម្លៃបរិស្ថាន", "ការពារអគ្គិភ័យ"]), A("risk", "ហានិភ័យដែលបានដឹង")] },
       attSec("C")]],
@@ -362,7 +372,7 @@ function field(fd) {
       return `<div class="f wide"><div class="chips">${fd.groups.map(([g, opts]) => `<div class="grp">${esc(g)}</div>${opts.map((o) => chipHTML(fd.k, o, (v || []).includes(o), 0)).join("")}`).join("")}</div></div>`;
     case "level": {
       const l = level(S.f);
-      return `<div class="f wide"><span>កម្រិតគម្រោង (កំណត់ដោយស្វ័យប្រវត្តិ)</span><div class="level">${Object.entries(LV).map(([k, x]) => `<div class="${k === l ? "on" : ""}"><b>${x.n}</b>${x.d}</div>`).join("")}</div><small id="lvnote">${lvNote(l)}</small></div>`;
+      return `<div class="f wide"><span>កម្រិតគម្រោង (កំណត់ដោយស្វ័យប្រវត្តិ លើកលែងតែ «ផ្សេងៗ»)</span><div class="level">${Object.entries(LV).map(([k, x]) => { const btn = k === "O" || l === "O"; return `<${btn ? `button type="button" data-lvo="${k === "O" ? 1 : 0}"${k === "O" ? ` aria-pressed="${l === "O"}"` : ""}` : "div"} class="${k === l ? "on" : ""}"><b>${x.n}</b>${x.d}</${btn ? "button" : "div"}>`; }).join("")}</div><small id="lvnote">${lvNote(l)}</small></div>`;
     }
     case "fc": {
       const g = v || {};
@@ -426,7 +436,7 @@ function summary(type, f) {
   return out;
 }
 const sumHTML = (type, f) => summary(type, f).map((s) => `<section class="card"><h2>${esc(s.t)}</h2><dl class="sum">${s.items.map(([l, v, fd, raw]) => `<div${fd.t === "files" ? ' style="grid-column:1/-1"' : ""}><dt>${esc(l)}</dt><dd>${fd.t === "files" ? `<div class="files">${fileList(raw).map((x) => fileTile(x)).join("")}</div>` : fd.k === "map" && mapHref(v) ? `<a href="${esc(mapHref(v))}" target="_blank" rel="noopener">${esc(v)}</a>` : esc(v)}</dd></div>`).join("")}</dl></section>`).join("") || `<p class="muted">មិនទាន់មានព័ត៌មាន</p>`;
-const typeLabel = (r) => TYPES[r.type].name + (r.type === "C" && LV[r.level] ? " · " + LV[r.level].n : "");
+const typeLabel = (r) => TYPES[r.type].name + (r.type === "C" && LV[r.level] ? " · " + LV[r.level].n + (r.level === "O" && r.f && r.f.okind ? ` (${(r.f.okind === "ផ្សេងៗ" && r.f.okindOther) || r.f.okind})` : "") : "");
 
 // ---------- validation ----------
 function missingAt(step) {
@@ -458,7 +468,7 @@ function viewNew() {
   }
   if (S.step === 0) {
     return bar + `<h2 style="font-size:18px;margin-bottom:6px">តើគម្រោងរបស់អ្នកជាប្រភេទណា?</h2><p class="muted" style="margin:0 0 16px">ជ្រើសម្តង ហើយទម្រង់នឹងបង្ហាញតែសំណួរដែលត្រូវការ។ ព័ត៌មានដែលបានបំពេញ ត្រូវបានរក្សាទុកក្នុងកម្មវិធីរុករកនេះ ទោះបិទទំព័រក៏ដោយ។</p>
-      <div class="types">${Object.entries(TYPES).map(([k, t]) => `<button class="type t-${k}" data-type="${k}" aria-pressed="${S.type === k}"><span class="tick" aria-hidden="true">${S.type === k ? "✓" : ""}</span><span class="ic">${t.icon}</span><b>${t.name}</b><small>${t.sub}</small><span class="meta"><span>${km(FLOW[k].length)} ជំហាន</span><span>${k === "C" ? "AU-CS / CM / CL" : t.code}</span></span></button>`).join("")}</div>
+      <div class="types">${Object.entries(TYPES).map(([k, t]) => `<button class="type t-${k}" data-type="${k}" aria-pressed="${S.type === k}"><span class="tick" aria-hidden="true">${S.type === k ? "✓" : ""}</span><span class="ic">${t.icon}</span><b>${t.name}</b><small>${t.sub}</small><span class="meta"><span>${km(FLOW[k].length)} ជំហាន</span><span>${k === "C" ? "AU-CS / CM / CL / CO" : t.code}</span></span></button>`).join("")}</div>
       <div class="bar"><span class="muted">ចុចពីរដងលើប្រភេទ ដើម្បីទៅជំហានបន្ទាប់ភ្លាម</span><button class="btn pri" data-next="1" ${S.type ? "" : "disabled"}>បន្ទាប់ →</button></div>`;
   }
   const last = st.length - 1;
@@ -581,7 +591,7 @@ const WORDIMG = "file:///C:/au-form/image";
 function docBody(code, type, lvl, f, created, kind, imgs = []) {
   const { B, M } = FONTS[kind];
   const sec = summary(type, f);
-  const title = type === "NP" ? "ទម្រង់ប្រមូលទិន្នន័យ និងកំណត់តម្រូវការ<br>សម្រាប់ការសិក្សាបង្កើតចំណតផែថ្មី" : type === "RN" ? "ទម្រង់កំណត់តម្រូវការ<br>ការងារជួសជុល និងកែលម្អ" : `ទម្រង់កំណត់តម្រូវការ ការងារសាងសង់<br>${LV[lvl].n}`;
+  const title = type === "NP" ? "ទម្រង់ប្រមូលទិន្នន័យ និងកំណត់តម្រូវការ<br>សម្រាប់ការសិក្សាបង្កើតចំណតផែថ្មី" : type === "RN" ? "ទម្រង់កំណត់តម្រូវការ<br>ការងារជួសជុល និងកែលម្អ" : `ទម្រង់កំណត់តម្រូវការ ការងារសាងសង់<br>${lvl === "O" ? "សំណង់ផ្សេងៗ" : LV[lvl].n}`;
   const yr = km(new Date(created || Date.now()).getFullYear());
   const sig = (r, w) => `<td style="width:${w}"><div>រាជធានីភ្នំពេញ ថ្ងៃទី${SP(8)}ខែ${SP(10)}ឆ្នាំ${yr}</div><div style="${M}">${r}</div><br><br><br><br></td>`;
   return `<p style="text-align:right;${B}font-weight:normal;font-size:9pt">${esc(code)}</p>
@@ -748,6 +758,8 @@ document.addEventListener("click", async (e) => {
   }
   if (d.back) { S.step = Math.max(0, S.step - 1); S.confirm = false; saveDraft(); render(); scrollTo({ top: 0 }); return; }
   if (d.goto !== undefined) { S.step = Math.min(+d.goto, S.step); S.confirm = false; saveDraft(); render(); scrollTo({ top: 0 }); return; }
+  // «ផ្សេងៗ» on/off; while it is on, any other level card goes back to the automatic level.
+  if (d.lvo) { S.f.other = d.lvo === "1" && !S.f.other; saveDraft(); render(); document.querySelector('[data-lvo="1"]')?.focus({ preventScroll: true }); return; }
   if (d.one) { S.f[d.one] = S.f[d.one] === d.v ? "" : d.v; saveDraft(); return render(); }
   if (d.many && d.single) { S.f[d.many] = (S.f[d.many] || []).includes(d.v) ? [] : [d.v]; saveDraft(); render(); if (d.v === "ផ្សេងៗ" && S.f[d.many].length) document.getElementById("f_termOther")?.focus(); return; }
   if (d.many) { const a = S.f[d.many] || []; S.f[d.many] = a.includes(d.v) ? a.filter((x) => x !== d.v) : [...a, d.v]; saveDraft(); return render(); }
@@ -824,7 +836,7 @@ document.addEventListener("input", (e) => {
   const el = e.target, d = el.dataset;
   if (el.id === "q") { S.q = el.value; const l = $("#rqList"); if (l) l.innerHTML = listHTML(); return; }
   if (el.id === "confirm") { S.confirm = el.checked; const s = document.querySelector("[data-submit]"); if (s) s.disabled = !S.confirm; return; }
-  if (d.k) { S.f[d.k] = el.value; el.classList.remove("bad"); if (S.type === "C" && /^(floors|area|buildings)$/.test(d.k)) { const lv = document.querySelector(".level"); if (lv) { const l = level(S.f); [...lv.children].forEach((c, i) => c.classList.toggle("on", "SML"[i] === l)); const n = document.getElementById("lvnote"); if (n) n.textContent = lvNote(l); } } }
+  if (d.k) { S.f[d.k] = el.value; el.classList.remove("bad"); if (S.type === "C" && /^(floors|area|buildings)$/.test(d.k)) { const lv = document.querySelector(".level"); if (lv) { const l = level(S.f); [...lv.children].forEach((c, i) => c.classList.toggle("on", "SMLO"[i] === l)); const n = document.getElementById("lvnote"); if (n) n.textContent = lvNote(l); } } }
   else if (d.grid) { S.f[d.grid] = { ...(S.f[d.grid] || {}), [d.r + d.c]: el.value }; }
   else if (d.condnote !== undefined) { const g = (S.f.cond = { ...(S.f.cond || {}) }); g[d.condnote] = { ...(g[d.condnote] || {}), n: el.value }; }
   else if (d.need !== undefined) { const n = S.f.needs && S.f.needs.length ? [...S.f.needs] : [{ t: "", p: "ចាំបាច់" }]; n[d.need] = { ...n[d.need], t: el.value }; S.f.needs = n; }
