@@ -325,7 +325,8 @@ const FLOW = {
   RN: [
     ["ព័ត៌មានទូទៅ", [GENERAL]],
     ["អគារ", [{ t: "ព័ត៌មានអគារបច្ចុប្បន្ន", f: [
-      T("bname", "ឈ្មោះអគារ / បន្ទប់", { req: 1 }), MANY("rtype", "ប្រភេទការងារ", ["ជួសជុល", "កែលម្អ / កែសម្រួល", "ពង្រីក"], { req: 1 }),
+      T("bname", "ឈ្មោះអគារ / បន្ទប់", { req: 1 }), MANY("rtype", "ប្រភេទការងារ", ["ជួសជុល", "កែលម្អ / កែសម្រួល", "ពង្រីក", "ផ្សេងៗ"], { req: 1 }),
+      T("rtypeOther", "សូមបញ្ជាក់ប្រភេទការងារ (ផ្សេងៗ)", { req: 1, wide: 1, ph: "ឧ. រុះរើ, លាបថ្នាំ, ប្តូរដំបូល", show: (f) => (f.rtype || []).includes("ផ្សេងៗ") }),
       N("year", "ឆ្នាំសាងសង់"), N("floors", "ចំនួនជាន់"), N("area", "ផ្ទៃក្រឡា (m²)"), N("users", "ចំនួនអ្នកប្រើប្រាស់"),
       ONE("struct", "រចនាសម្ព័ន្ធ", ["បេតុង", "ដែក", "ឥដ្ឋ", "ឈើ", "ផ្សេងៗ"]),
       ONE("asbuilt", "ប្លង់ As-built", ["មាន", "គ្មាន"], { warn: "គ្មាន", warnText: "អង្គភាពស្ថាបត្យកម្មត្រូវចុះវាស់វែង និងគូសប្លង់ស្ថានភាពបច្ចុប្បន្នជាមុនសិន — ត្រូវការពេលបន្ថែម" }),
@@ -698,8 +699,8 @@ function docBody(code, type, lvl, f, created, kind, imgs = []) {
   <p style="${M}font-size:11pt;margin:0">កំពង់ផែស្វយ័តភ្នំពេញ</p><p style="${M}font-size:10pt;margin:0">នាយកដ្ឋានវិស្វកម្ម</p><p style="${M}font-size:9pt;margin:0">អង្គភាពស្ថាបត្យកម្ម</p>
   <p style="text-align:center;${M}font-size:12pt;margin:10pt 0">${title}</p>
   ${sec.map((s, i) => `<div${s.items.length <= 4 ? ' class="part"' : ""}><p style="${M}font-size:11pt;margin:10pt 0 4pt;page-break-after:avoid">${km(i + 1)}. ${esc(s.t)}</p>${secTable(s.items)}</div>`).join("")}
-  <p style="${M}font-size:11pt;margin:12pt 0 4pt">ការបញ្ជាក់ដែនការងារ</p><p>ភាគីទាំងពីរបានពិនិត្យ និងឯកភាពលើតម្រូវការ និងដែនការងារខាងលើ។ ការស្នើសុំកែប្រែក្រោយការបញ្ជាក់នេះ ត្រូវធ្វើជាលាយលក្ខណ៍អក្សរ ហើយអាចប៉ះពាល់ដល់រយៈពេលសិក្សា។</p>
-  <table class="sig"><tr>${sig("អ្នកស្នើសុំ", "50%")}${sig("ប្រធានអង្គភាពស្ថាបត្យកម្ម", "50%")}</tr></table>${annexHTML(annex, M, kind)}`;
+  <p style="${M}font-size:11pt;margin:12pt 0 4pt;page-break-after:avoid">ការបញ្ជាក់ដែនការងារ</p><p style="page-break-after:avoid">ភាគីទាំងពីរបានពិនិត្យ និងឯកភាពលើតម្រូវការ និងដែនការងារខាងលើ។ ការស្នើសុំកែប្រែក្រោយការបញ្ជាក់នេះ ត្រូវធ្វើជាលាយលក្ខណ៍អក្សរ ហើយអាចប៉ះពាល់ដល់រយៈពេលសិក្សា។</p>
+  <table class="sig"><tr style="page-break-inside:avoid">${sig("អ្នកស្នើសុំ", "50%")}${sig("ប្រធានអង្គភាពស្ថាបត្យកម្ម", "50%")}</tr></table>${annexHTML(annex, M, kind)}`;
 }
 const wordHTML = (code, type, lvl, f, created, imgs = []) => `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>${esc(code)}</title>
   <style>@page WordSection1{size:21cm 29.7cm;margin:1.25cm 1.8cm 1.25cm 2.8cm}div.WordSection1{page:WordSection1}${docCSS("body", FONTS.word)}</style></head><body><div class="WordSection1">${docBody(code, type, lvl, f, created, "word", imgs)}</div></body></html>`;
@@ -863,7 +864,7 @@ document.addEventListener("click", async (e) => {
   if (d.budgetother) { S.f.budget = S.f.budget && !BUDGETS.includes(S.f.budget) ? "" : "ផ្សេងៗ"; saveDraft(); render(); document.getElementById("f_budget")?.focus(); return; }
   if (d.one) { S.f[d.one] = S.f[d.one] === d.v ? "" : d.v; saveDraft(); return render(); }
   if (d.many && d.single) { S.f[d.many] = (S.f[d.many] || []).includes(d.v) ? [] : [d.v]; saveDraft(); render(); if (d.v === "ផ្សេងៗ" && S.f[d.many].length) document.getElementById("f_termOther")?.focus(); return; }
-  if (d.many) { const a = S.f[d.many] || []; S.f[d.many] = a.includes(d.v) ? a.filter((x) => x !== d.v) : [...a, d.v]; saveDraft(); return render(); }
+  if (d.many) { const a = S.f[d.many] || []; S.f[d.many] = a.includes(d.v) ? a.filter((x) => x !== d.v) : [...a, d.v]; saveDraft(); render(); if (d.v === "ផ្សេងៗ" && !a.includes(d.v)) document.getElementById(`f_${d.many}Other`)?.focus(); return; }
   if (d.cond !== undefined) { const g = (S.f.cond = { ...(S.f.cond || {}) }); const x = (g[d.cond] = { ...(g[d.cond] || {}) }); x[d.f] = x[d.f] === d.v ? "" : d.v; saveDraft(); return render(); }
   if (d.needadd) { S.f.needs = [...(S.f.needs && S.f.needs.length ? S.f.needs : [{ t: "", p: "ចាំបាច់" }]), { t: "", p: "ចាំបាច់" }]; saveDraft(); return render(); }
   if (d.needdel !== undefined) { S.f.needs = (S.f.needs || []).filter((_, i) => i !== +d.needdel); saveDraft(); return render(); }
@@ -962,7 +963,7 @@ const MIC = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke=
 const LANGS = [["km-KH", "និយាយខ្មែរ"], ["en-US", "Speak English"]];
 const RECMAX = 60;
 const MICDENY = "សូមអនុញ្ញាត Microphone ក្នុង browser រួចចុចម្តងទៀត", MICNONE = "រកមិនឃើញ Microphone ទេ — សូមភ្ជាប់ Microphone ឬកាស រួចចុចម្តងទៀត";
-const canRec = () => !!(window.MediaRecorder && navigator.mediaDevices?.getUserMedia);
+const canRec = () => !!((window.AudioContext || window.webkitAudioContext) && window.WebSocket && navigator.mediaDevices?.getUserMedia);
 const byGemini = (lang) => !speech() || (IOS && lang === "km-KH");
 // Every browser on iPhone and iPad uses Apple's speech service, which has no Khmer.
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
@@ -970,7 +971,7 @@ const NOSOUND = "មិនឮសំឡេងទេ — សូមពិនិត�
 const speech = () => window.SpeechRecognition || window.webkitSpeechRecognition;
 const MICHINT = "ចុច រួចនិយាយ អក្សរនឹងចេញក្នុងប្រអប់";
 let voice = null, micMsg = "";
-const recText = (v) => (v.st === "rec" ? `● កំពុងថត… សូមនិយាយ រួចចុច «ឈប់» (នៅសល់ ${km(v.left)} វិនាទី)` : v.st === "busy" ? "កំពុងប្តូរសំឡេងទៅជាអក្សរ… សូមរង់ចាំបន្តិច" : "សូមចុច Allow ដើម្បីប្រើ Microphone");
+const recText = (v) => (v.st === "rec" ? `● កំពុងស្តាប់… សូមនិយាយ រួចចុច «ឈប់» (នៅសល់ ${km(v.left)} វិនាទី)` : v.st === "busy" ? "កំពុងប្តូរសំឡេងទៅជាអក្សរ… សូមរង់ចាំបន្តិច" : "សូមចុច Allow ដើម្បីប្រើ Microphone");
 function micHTML(k) {
   const langs = LANGS.filter(([c]) => !byGemini(c) || canRec());
   if (!langs.length) return `<small>ចង់និយាយជំនួសការវាយ? សូមបើកទំព័រនេះក្នុង Chrome ឬ Edge</small>`;
@@ -981,64 +982,118 @@ function micHTML(k) {
 const drawMic = (k) => { const el = document.getElementById("mic_" + k); if (el) el.outerHTML = micHTML(k); };
 function micEnd(v, msg) { if (voice !== v) return; clearTimeout(v.timer); voice = null; micMsg = msg || ""; drawMic(v.k); }
 function micCancel() { const v = voice; if (!v) return; micEnd(v); if (v.gem) return v.off?.(); try { v.rec.abort(); } catch (e) {} }
-// The recorded sound as 16 kHz mono WAV in base64: the one format every service reads. "" when it is silent.
-async function toWav(blob) {
-  const ctx = new (window.AudioContext || window.webkitAudioContext)();
-  let a;
-  try { const raw = await blob.arrayBuffer(); a = await new Promise((ok, no) => { const p = ctx.decodeAudioData(raw, ok, no); p?.catch?.(no); }); } finally { ctx.close?.(); }
-  const src = a.getChannelData(0), step = a.sampleRate / 16000, n = Math.min(Math.floor(src.length / step), 16000 * (RECMAX + 2)), out = new DataView(new ArrayBuffer(44 + n * 2));
-  let peak = 0;
-  for (let i = 0; i < n; i++) {
-    const from = Math.floor(i * step), to = Math.max(from + 1, Math.floor((i + 1) * step));
-    let s = 0; for (let j = from; j < to; j++) s += src[j]; s /= to - from;
-    peak = Math.max(peak, Math.abs(s));
-    out.setInt16(44 + i * 2, Math.max(-1, Math.min(1, s)) * 32767, true);
-  }
-  if (peak < 0.01) return "";
+// 16 kHz sound pieces as one WAV in base64, for the server when the live connection fails. "" when it is silent.
+function toWav(pcm) {
+  const n = pcm.reduce((a, c) => a + c.length, 0), all = new Int16Array(22 + n), out = new DataView(all.buffer);
+  let at = 22, peak = 0;
+  for (const c of pcm) { all.set(c, at); at += c.length; for (const s of c) peak = Math.max(peak, Math.abs(s)); }
+  if (peak < 330) return "";
   const str = (o, t) => [...t].forEach((c, i) => out.setUint8(o + i, c.charCodeAt(0)));
   str(0, "RIFF"); out.setUint32(4, 36 + n * 2, true); str(8, "WAVEfmt "); out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 1, true);
   out.setUint32(24, 16000, true); out.setUint32(28, 32000, true); out.setUint16(32, 2, true); out.setUint16(34, 16, true); str(36, "data"); out.setUint32(40, n * 2, true);
-  return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = no; r.readAsDataURL(new Blob([out.buffer])); });
+  return b64(all);
 }
+function b64(a) { const u = new Uint8Array(a.buffer, a.byteOffset, a.byteLength); let s = ""; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); }
 const NOKEY = "មុខងារនេះមិនទាន់រៀបចំរួចទេ — សូមវាយអក្សរ";
-let gemOk = false;
+const LIVE = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=";
+// A pass for one live session takes the server a few seconds and must be used within 2 minutes, so one is fetched while the form is being filled in.
+let pass = null;
+function voicePass(lang) {
+  if (!pass || pass.lang !== lang || Date.now() - pass.at > 90000) {
+    const p = (pass = { lang, at: Date.now(), get: gas("voiceToken", lang) });
+    p.get.catch(() => { if (pass === p) pass = null; });
+  }
+  return pass;
+}
+document.addEventListener("focusin", () => { if (IOS && !voice && document.querySelector('[data-lang="km-KH"]')) voicePass("km-KH"); });
 async function recStart(k, lang) {
   micCancel();
   const v = (voice = { k, lang, gem: 1, st: "ask", left: RECMAX }), type = S.type;
-  micMsg = ""; drawMic(k);
-  // Without a key on the server, say so at once instead of after the person has spoken (an empty sound is refused with "bad audio").
-  if (!gemOk) gas("transcribe", "", lang).catch((e) => { if (/no key/.test(e?.message || e)) { if (voice === v) { micEnd(v, NOKEY); v.off?.(); } } else if (/bad audio/.test(e?.message || e)) gemOk = true; });
-  let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { return micEnd(v, e.name === "NotFoundError" ? MICNONE : MICDENY); }
-  const quiet = () => stream.getTracks().forEach((t) => t.stop());
-  if (voice !== v) return quiet();
-  const parts = [], rec = (v.rec = new MediaRecorder(stream));
-  let tick = 0, done = false;
-  v.off = () => { clearInterval(tick); try { if (rec.state !== "inactive") rec.stop(); } catch (e) {} quiet(); };
+  const base = String(S.f[k] || "").replace(/\s+$/, ""), pcm = [], finals = [];
+  // Made inside the tap: iPhone keeps the sound off otherwise.
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  let stream, node, ws, tick = 0, wait = 0, sent = 0, open = false, dead = false, ended = false, done = false, partial = "";
+  const quiet = () => { clearInterval(tick); if (node) { node.onaudioprocess = null; node.disconnect(); node = null; } stream?.getTracks().forEach((t) => t.stop()); if (ctx.state !== "closed") ctx.close().catch(() => {}); };
+  v.off = () => { done = true; clearTimeout(wait); quiet(); try { ws?.close(); } catch (e) {} };
+  micMsg = ""; drawMic(k); ctx.resume?.();
+  const said = () => [...finals, partial].filter(Boolean).join(" ");
+  const put = (text) => {
+    if (S.type !== type || S.sent) return;
+    const el = document.getElementById("f_" + k);
+    S.f[k] = base + (base && text ? " " : "") + text;
+    if (el) { el.value = S.f[k]; el.classList.remove("bad"); el.scrollTop = el.scrollHeight; }
+    saveDraft();
+  };
   const finish = async () => {
-    if (done) return; done = true; v.off();
+    if (done) return; v.off();
     if (voice !== v) return;
+    if (!dead && said()) return micEnd(v);
     try {
-      const wav = await toWav(new Blob(parts, { type: rec.mimeType }));
-      const said = wav && (await Promise.race([gas("transcribe", wav, lang), new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 60000))]));
+      const wav = toWav(pcm);
+      if (!wav) return micEnd(v, NOSOUND);
+      const text = await Promise.race([gas("transcribe", wav, lang), new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 60000))]);
       if (voice !== v) return;
-      if (!said) return micEnd(v, NOSOUND);
-      if (S.type === type && !S.sent) {
-        const base = String(S.f[k] || "").replace(/\s+$/, ""), el = document.getElementById("f_" + k);
-        S.f[k] = base + (base ? " " : "") + said;
-        if (el) { el.value = S.f[k]; el.classList.remove("bad"); el.scrollTop = el.scrollHeight; }
-        saveDraft();
-      }
-      micEnd(v);
+      if (text) put(text);
+      micEnd(v, text ? "" : NOSOUND);
     } catch (e) {
       const m = String(e?.message || e);
       micEnd(v, /no key/.test(m) ? NOKEY : /limit/.test(m) ? "ប្រើអស់កម្រិតសម្រាប់ពេលនេះហើយ — សូមសាកម្តងទៀតពេលក្រោយ ឬវាយអក្សរ" : "មិនអាចប្តូរសំឡេងទៅជាអក្សរបានទេ — សូមសាកម្តងទៀត ឬវាយអក្សរ");
     }
   };
-  rec.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
-  rec.onstop = finish;
-  v.stop = () => { if (v.st !== "rec") return; v.st = "busy"; drawMic(k); v.off(); setTimeout(finish, 2000); };
-  rec.start(); v.st = "rec"; drawMic(k);
+  const later = (ms) => { clearTimeout(wait); wait = setTimeout(finish, ms); };
+  // Sends what was recorded so far; speech from before the connection opened goes first.
+  const flush = () => {
+    if (!open || dead) return;
+    while (sent < pcm.length) ws.send(JSON.stringify({ realtimeInput: { audio: { data: b64(pcm[sent++]), mimeType: "audio/pcm;rate=16000" } } }));
+    if (v.st === "busy" && !ended) { ended = true; ws.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } })); // Nothing pending: the words so far are already the final ones.
+      later(partial || !said() ? 2500 : 1200); }
+  };
+  // Without the live connection the recording goes on, and all of it is sent to the server at the end.
+  const lost = () => { if (done || dead) return; dead = true; if (v.st === "busy") finish(); };
+  const connect = async () => {
+    try {
+      const p = await voicePass(lang).get;
+      pass = null;
+      if (done) return;
+      ws = new WebSocket(LIVE + encodeURIComponent(p.token)); ws.binaryType = "arraybuffer";
+      ws.onopen = () => ws.send(JSON.stringify({ setup: p.setup }));
+      ws.onerror = ws.onclose = lost;
+      ws.onmessage = (e) => {
+        if (done || dead) return;
+        const m = JSON.parse(typeof e.data === "string" ? e.data : new TextDecoder().decode(e.data)), c = m.serverContent || {};
+        if (m.setupComplete) { open = true; flush(); }
+        const last = c.inputTranscription?.text, now = c.interimInputTranscription?.text;
+        if (last != null) { if (last.trim()) finals.push(last.trim()); partial = ""; } else if (now != null) partial = now.trim();
+        if (last != null || now != null) put(said());
+        if (ended) later(last != null || c.generationComplete ? 500 : 2500);
+      };
+    } catch (e) {
+      pass = null;
+      if (/no key/.test(e?.message || e) && voice === v) { micEnd(v, NOKEY); return v.off(); }
+      lost();
+    }
+  };
+  connect();
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); } catch (e) { v.off(); return micEnd(v, e.name === "NotFoundError" ? MICNONE : MICDENY); }
+  if (voice !== v) return quiet();
+  const step = ctx.sampleRate / 16000;
+  let rest = new Float32Array(0);
+  node = ctx.createScriptProcessor(4096, 1, 1);
+  node.onaudioprocess = (e) => {
+    const add = e.inputBuffer.getChannelData(0), src = new Float32Array(rest.length + add.length); src.set(rest); src.set(add, rest.length);
+    const n = Math.floor(src.length / step), out = new Int16Array(n);
+    for (let i = 0; i < n; i++) {
+      const from = Math.floor(i * step), to = Math.max(from + 1, Math.floor((i + 1) * step));
+      let s = 0; for (let j = from; j < to; j++) s += src[j];
+      out[i] = Math.max(-1, Math.min(1, s / (to - from))) * 32767;
+    }
+    rest = src.slice(Math.floor(n * step));
+    pcm.push(out); flush();
+  };
+  ctx.createMediaStreamSource(stream).connect(node); node.connect(ctx.destination); ctx.resume?.();
+  // The microphone goes off at once; only the last words are still waited for.
+  v.stop = () => { if (v.st !== "rec") return; v.st = "busy"; drawMic(k); quiet(); if (dead) return finish(); later(8000); flush(); };
+  v.st = "rec"; drawMic(k);
   tick = setInterval(() => { v.left--; const s = document.querySelector(`#mic_${k} small`); if (s) s.textContent = recText(v); if (v.left <= 0) v.stop(); }, 1000);
 }
 function micStart(k, lang) {
@@ -1093,7 +1148,7 @@ function micClick(k, lang) {
   if (byGemini(lang)) recStart(k, lang); else micStart(k, lang);
 }
 // Typing by hand takes over from the microphone; leaving the page turns it off.
-document.addEventListener("input", (e) => { if (voice && !voice.gem && e.target.id === "f_" + voice.k) micCancel(); });
+document.addEventListener("input", (e) => { if (voice && e.target.id === "f_" + voice.k) micCancel(); });
 document.addEventListener("visibilitychange", () => { if (document.hidden && voice) voice.gem ? voice.st === "rec" && voice.stop() : micCancel(); });
 
 // ---------- attachments ----------
