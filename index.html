@@ -248,6 +248,8 @@ const PMAX = 6, SIDES = [["t", "ក្រុមការងារបច្ចេ
 const partyOf = (g, s) => Array.from({ length: PMAX }, (_, i) => ({ n: String(g?.[s + i + "n"] || "").trim(), r: String(g?.[s + i + "r"] || "").trim() })).filter((x) => x.n || x.r);
 const YN = ["មាន", "គ្មាន", "ត្រូវធ្វើ"];
 
+// How the site photos are sized in the PDF and Word file. The first is the default.
+const FITS = ["ស្មើគ្នា (កាត់គែម)", "ស្មើគ្នា (រូបពេញ)", "តាមទំហំដើម"];
 const GENERAL = { t: "ព័ត៌មានទូទៅ", f: [
   T("name", "ឈ្មោះគម្រោង", { req: 1, wide: 1, ph: "ឧ. ឃ្លាំងដាក់សម្ភារៈរដ្ឋបាល" }),
   MANY("terms", "ទីតាំងអនុវត្តគម្រោង (ចំណត) — ជ្រើសតែមួយ", TERMS, { req: 1, single: 1 }),
@@ -255,6 +257,7 @@ const GENERAL = { t: "ព័ត៌មានទូទៅ", f: [
   T("loc", "ទីតាំងលម្អិត", { wide: 1, ph: "ឧ. ខាងជើងឃ្លាំង CFS ក្បែរច្រកទ្វារលេខ ២" }),
   ({ k: "map", l: "តំណ Google Maps ឬនិយាមការ (lat, long)", t: "map", wide: 1, ph: "https://maps.app.goo.gl/… ឬ 11.5564, 104.9282" }),
   FILES("sitePhotos", "រូបភាពទីតាំង", "image/*", { img: 1 }),
+  ONE("photoFit", "ទំហំរូបភាពទីតាំងក្នុង PDF / Word", FITS, { wide: 1, def: FITS[0], nosum: 1, show: (f) => fileList(f.sitePhotos).length > 1 }),
   { k: "party", l: "ភាគីចូលរួម (បើដឹង)", t: "party", wide: 1 },
   T("dept", "អង្គភាព / នាយកដ្ឋានស្នើសុំ", { req: 1 }),
   T("contact", "អ្នកទំនាក់ទំនង", { req: 1 }),
@@ -387,7 +390,7 @@ function field(fd) {
     case "area":
       return `<label class="f${w}">${lab}<textarea id="f_${fd.k}" data-k="${fd.k}" placeholder="${esc(fd.ph || "")}">${esc(v)}</textarea></label>`;
     case "one":
-      return `<div class="f${w}">${lab}<div class="chips">${fd.opts.map((o) => chipHTML(fd.k, o, v === o, 1)).join("")}</div>${fd.warn && v === fd.warn ? `<div class="alert">${esc(fd.warnText)}</div>` : ""}</div>`;
+      return `<div class="f${w}">${lab}<div class="chips">${fd.opts.map((o) => chipHTML(fd.k, o, (v || fd.def) === o, 1)).join("")}</div>${fd.warn && v === fd.warn ? `<div class="alert">${esc(fd.warnText)}</div>` : ""}</div>`;
     case "many":
       return `<div class="f${w}">${lab}<div class="chips"${fd.single ? ' role="radiogroup"' : ""}>${fd.opts.map((o) => chipHTML(fd.k, o, (v || []).includes(o), 0, fd.single)).join("")}</div></div>`;
     case "groups":
@@ -458,7 +461,7 @@ function summary(type, f) {
   const out = [];
   FLOW[type].forEach(([, secs]) => secs.forEach((sec) => {
     if (sec.show && !sec.show(f)) return;
-    const items = sec.f.filter((fd) => shownField(fd, f)).map((fd) => [fd.l || sec.t, fmt(fd, f[fd.k]), fd, f[fd.k]]).filter((x) => x[1]);
+    const items = sec.f.filter((fd) => !fd.nosum && shownField(fd, f)).map((fd) => [fd.l || sec.t, fmt(fd, f[fd.k]), fd, f[fd.k]]).filter((x) => x[1]);
     if (items.length && !out.find((o) => o.t === sec.t)) out.push({ t: sec.t, items });
   }));
   return out;
@@ -515,7 +518,7 @@ function viewList() {
   if (S.detail) {
     const r = reqs.find((x) => x.code === S.detail);
     if (!r) { S.detail = null; return viewList(); }
-    return `<div class="bar" style="margin:0 0 14px"><button class="btn" data-close="1">← បញ្ជីសំណើ</button><span class="bar" style="margin:0"><button class="btn navy" data-pdf="${esc(r.code)}">ទាញយក PDF</button><button class="btn navy" data-word="${esc(r.code)}">ទាញយក Word</button></span></div>
+    return `<div class="bar" style="margin:0 0 14px"><button class="btn" data-close="1">← បញ្ជីសំណើ</button><span class="bar" style="margin:0"><button class="btn navy" data-pdf="${esc(r.code)}">ទាញយក PDF</button><button class="btn navy" data-word="${esc(r.code)}">ទាញយក Word</button></span></div>${fitBar(r.f)}
       <p class="code" style="margin:0">${esc(r.code)}</p><h2 style="font-size:20px;margin:4px 0">${esc(r.f.name)}</h2><p class="muted" style="margin:0 0 16px">${esc(typeLabel(r))} · ដាក់ស្នើ ${esc(new Date(r.createdAt).toLocaleDateString("km-KH"))}</p>
       ${admin ? `<section class="card"><h2>សម្រាប់អង្គភាពស្ថាបត្យកម្ម</h2><div class="grid"><label class="f"><span>ស្ថានភាព</span><select id="stSel">${STATUS.map((s, i) => `<option value="${i}" ${+r.status === i ? "selected" : ""}>${s}</option>`).join("")}</select></label>
       <label class="f"><span>អ្នកទទួលបន្ទុក</span><input id="owner" value="${esc(r.owner)}"></label><label class="f wide"><span>កំណត់សម្គាល់ / លេខកូដការងារ T###</span><textarea id="anote">${esc(r.note)}</textarea></label></div>
@@ -605,8 +608,22 @@ const FONTS = { word: { B: "font-family:'Khmer OS Battambang';", M: "font-family
 const docCSS = (p, { B, M }) => `${p}{${B}font-size:11pt;color:#000;background:#fff;line-height:1.6}${p} p{margin:0 0 3pt}${p} table{border-collapse:collapse;width:100%}${p} td,${p} th{border:1px solid #7f7f7f;padding:3pt 5pt;font-size:11pt;vertical-align:top;${B}}${p} b{${M}font-size:9.5pt}${p} table.sig td{border:none;text-align:center;vertical-align:top;padding:8pt 4pt 0}`;
 const SP = (n) => "&nbsp;".repeat(n);
 // Site photos sit in the table itself, two to a row, equally high and as wide as the cell. Each pair is its own table row, so a page can break between pairs.
+// Equal size: every photo becomes the same 4:3 tile, either filled (edges cut) or whole on a light background.
+const fitPhoto = (x, cut) => new Promise((ok) => {
+  const im = new Image();
+  im.onload = () => {
+    const W = 1200, H = 900, s = (cut ? Math.max : Math.min)(W / x.w, H / x.h), w = x.w * s, h = x.h * s;
+    const c = document.createElement("canvas"); c.width = W; c.height = H;
+    const g = c.getContext("2d"); g.fillStyle = "#ededed"; g.fillRect(0, 0, W, H); g.drawImage(im, (W - w) / 2, (H - h) / 2, w, h);
+    ok({ ...x, src: c.toDataURL("image/jpeg", 0.88), w: W, h: H, tile: 1 });
+  };
+  im.onerror = () => ok(x);
+  im.src = x.src;
+});
+// On an opened request the size can be changed for the next download, without changing the request itself.
+const fitBar = (f) => (fileList(f.sitePhotos).filter(isImg).length > 1 ? `<div class="bar" style="margin:0 0 14px;justify-content:flex-start"><span class="muted" style="font-size:14px">ទំហំរូបភាពទីតាំងក្នុង PDF / Word</span><span class="chips">${FITS.map((o) => `<button type="button" class="chip" data-fit="${esc(o)}" aria-pressed="${(f.photoFit || FITS[0]) === o}">${o}</button>`).join("")}</span></div>` : "");
 const photoRows = (label, val, ph, kind) => {
-  const W = 390, H = ph.length > 1 ? 200 : 280, td = (s, last, i) => `<td style="${s}${i ? "border-top:none;" : ""}${last ? "" : "border-bottom:none;"}">`;
+  const W = 390, H = ph.length < 2 ? 280 : ph[0].tile ? 146 : 200, td = (s, last, i) => `<td style="${s}${i ? "border-top:none;" : ""}${last ? "" : "border-bottom:none;"}">`;
   const pairs = []; for (let i = 0; i < ph.length; i += 2) pairs.push(ph.slice(i, i + 2));
   return pairs.map((p, i) => {
     const last = i === pairs.length - 1 && !val, h = Math.round(Math.min(H, W / p.reduce((n, x) => n + x.w / x.h, 0)));
@@ -629,11 +646,13 @@ const annexHTML = (imgs, M, kind) => {
   return `<div style="page-break-before:always"><p style="${M}font-size:11pt;margin:0 0 6pt">ឧបសម្ព័ន្ធ៖ រូបភាពភ្ជាប់</p>${imgs.map((x, i) => `<div class="pimg" style="margin:0 0 10pt;text-align:center"><img src="${x.src}" style="max-width:100%;max-height:108mm;border:1px solid #bfbfbf"><p style="font-size:11pt;margin:3pt 0 0">${cap(x, i)}</p></div>`).join("")}</div>`;
 };
 // Participants: the technical team and the construction company. Names typed in the form are filled in; signed by hand.
-const partHTML = (B, M, g) => {
+const partHTML = (B, M, g, kind) => {
+  // Word keeps the whole table on one page only when every row but the last is "keep with next".
+  const kp = (x, on = 1) => (kind === "word" && on ? `<p style="margin:0;page-break-after:avoid">${x}</p>` : x);
   const T6 = partyOf(g, "t"), C6 = partyOf(g, "c"), co = String(g?.co || "").trim();
   const cols = [["ឈ្មោះ", 21], ["តួនាទី", 14], ["ហត្ថលេខា", 15]], six = (fn) => [...cols, ...cols].map(fn).join("");
   const c = "text-align:center;vertical-align:middle;";
-  return `<div class="part"><p style="text-align:center;${M}font-size:11pt;margin:10pt 0 4pt;page-break-after:avoid">ភាគីចូលរួម</p><table><tr><td colspan="3" style="${c}width:50%;${M}font-size:9.5pt">ក្រុមការងារបច្ចេកទេស</td><td colspan="3" style="${c}width:50%;${M}font-size:9.5pt">ក្រុមហ៊ុនសាងសង់${co ? ` <span style="${B}font-weight:normal;font-size:11pt">${esc(co)}</span>` : ".".repeat(28)}</td></tr><tr>${six(([n, w]) => `<td style="${c}width:${w}%"><b>${n}</b></td>`)}</tr>${Array.from({ length: PMAX }, (_, i) => `<tr style="height:21pt">${[T6[i]?.n, T6[i]?.r, "", C6[i]?.n, C6[i]?.r, ""].map((x, j) => `<td style="width:${cols[j % 3][1]}%;height:21pt">${esc(x) || "&nbsp;"}</td>`).join("")}</tr>`).join("")}</table><p style="margin:0 0 6pt;font-size:4pt">&nbsp;</p></div>`;
+  return `<div class="part"><p style="text-align:center;${M}font-size:11pt;margin:10pt 0 4pt;page-break-after:avoid">ភាគីចូលរួម</p><table><tr><td colspan="3" style="${c}width:50%;${M}font-size:9.5pt">${kp("ក្រុមការងារបច្ចេកទេស")}</td><td colspan="3" style="${c}width:50%;${M}font-size:9.5pt">${kp(`ក្រុមហ៊ុនសាងសង់${co ? ` <span style="${B}font-weight:normal;font-size:11pt">${esc(co)}</span>` : ".".repeat(28)}`)}</td></tr><tr>${six(([n, w]) => `<td style="${c}width:${w}%">${kp(`<b>${n}</b>`)}</td>`)}</tr>${Array.from({ length: PMAX }, (_, i) => `<tr style="height:21pt">${[T6[i]?.n, T6[i]?.r, "", C6[i]?.n, C6[i]?.r, ""].map((x, j) => `<td style="width:${cols[j % 3][1]}%;height:21pt">${kp(esc(x) || "&nbsp;", i < PMAX - 1)}</td>`).join("")}</tr>`).join("")}</table><p style="margin:0 0 6pt;font-size:4pt">&nbsp;</p></div>`;
 };
 const PLACE = ["name", "terms", "termOther", "loc", "map", "sitePhotos"];
 const WORDIMG = "file:///C:/au-form/image";
@@ -652,7 +671,7 @@ function docBody(code, type, lvl, f, created, kind, imgs = []) {
     const items = all.filter((x) => x[2].t !== "party"); // shown as its own table instead
     if (!items.some((x) => x[2].k === "name")) return rows(items);
     const n = items.filter((x) => PLACE.includes(x[2].k)).length;
-    return rows(items.slice(0, n)) + partHTML(B, M, f.party) + rows(items.slice(n));
+    return rows(items.slice(0, n)) + partHTML(B, M, f.party, kind) + rows(items.slice(n));
   };
   const sig = (r, w) => `<td style="width:${w}"><div>រាជធានីភ្នំពេញ ថ្ងៃទី${SP(8)}ខែ${SP(10)}ឆ្នាំ${yr}</div><div style="${M}font-size:9.5pt">${r}</div><br><br><br><br></td>`;
   return `<p style="text-align:right;${B}font-weight:normal;font-size:11pt">${esc(code)}</p>
@@ -713,10 +732,10 @@ const pdfImg = (src) => new Promise((ok) => {
 let IMGCACHE = { key: "", imgs: [] };
 async function docImages(code, f) {
   const key = code + "|" + [...fileList(f.sitePhotos), ...fileList(f.files)].map((x) => x.id).join(",");
-  if (IMGCACHE.key === key) return IMGCACHE.imgs;
-  const imgs = await pdfImages(code, f);
-  IMGCACHE = { key, imgs };
-  return imgs;
+  if (IMGCACHE.key !== key) IMGCACHE = { key, imgs: await pdfImages(code, f) };
+  const fit = f.photoFit || FITS[0], imgs = IMGCACHE.imgs;
+  if (fit === FITS[2] || imgs.filter((x) => x.k === "sitePhotos").length < 2) return imgs;
+  return Promise.all(imgs.map((x) => (x.k === "sitePhotos" ? fitPhoto(x, fit === FITS[0]) : x)));
 }
 async function pdfImages(code, f) {
   const groups = [["sitePhotos", "រូបភាពទីតាំង"], ["files", "ឯកសារភ្ជាប់"]];
@@ -837,6 +856,10 @@ document.addEventListener("click", async (e) => {
     const fn = d.pdfdraft ? pdf : word; b.disabled = true;
     await fn(TYPES[S.type].code + (S.type === "C" ? level(S.f) : "") + "-draft", S.type, level(S.f), S.f, Date.now());
     b.disabled = false; return;
+  }
+  if (d.fit) {
+    const f = GV.data ? GV.data.rec.f : reqs.find((x) => x.code === S.detail)?.f; if (!f) return;
+    f.photoFit = d.fit; document.querySelectorAll("[data-fit]").forEach((x) => x.setAttribute("aria-pressed", x === b)); return;
   }
   if (d.word || d.pdf) {
     const code = d.word || d.pdf;
@@ -1228,7 +1251,7 @@ function viewGDetail() {
   if (!GV.data) return `<div class="bar" style="margin:0 0 14px">${back}</div><div class="alert">${esc(GV.err)}</div>`;
   const g = GV.data, r = { code: g.code, type: g.rec.type, level: g.rec.level };
   if (!TYPES[r.type]) return `<div class="alert">ទិន្នន័យសំណើមិនត្រឹមត្រូវ</div>`;
-  return `<div class="bar" style="margin:0 0 14px">${back}<span class="bar" style="margin:0"><button class="btn navy" data-pdf="${esc(g.code)}">ទាញយក PDF</button><button class="btn navy" data-word="${esc(g.code)}">ទាញយក Word</button></span></div>
+  return `<div class="bar" style="margin:0 0 14px">${back}<span class="bar" style="margin:0"><button class="btn navy" data-pdf="${esc(g.code)}">ទាញយក PDF</button><button class="btn navy" data-word="${esc(g.code)}">ទាញយក Word</button></span></div>${fitBar(g.rec.f)}
     <p class="code" style="margin:0">${esc(g.code)}</p><h2 style="font-size:20px;margin:4px 0">${esc(g.rec.f.name)}</h2><p class="muted" style="margin:0 0 16px">${esc(typeLabel(r))} · ដាក់ស្នើ ${esc(new Date(g.created).toLocaleDateString("km-KH"))}</p>
     ${admin ? `<section class="card"><h2>សម្រាប់អង្គភាពស្ថាបត្យកម្ម</h2><div class="grid"><label class="f"><span>ស្ថានភាព</span><select id="stSel">${STATUS.map((s, i) => `<option value="${i}" ${STATUS.indexOf(g.status) === i ? "selected" : ""}>${s}</option>`).join("")}</select></label>
       <label class="f"><span>អ្នកទទួលបន្ទុក</span><input id="owner" value="${esc(g.owner)}"></label><label class="f wide"><span>កំណត់សម្គាល់ / លេខកូដការងារ T###</span><textarea id="anote">${esc(g.note)}</textarea></label></div>
