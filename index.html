@@ -964,16 +964,19 @@ const LANGS = [["km-KH", "និយាយខ្មែរ"], ["en-US", "Speak Eng
 const RECMAX = 60;
 const MICDENY = "សូមអនុញ្ញាត Microphone ក្នុង browser រួចចុចម្តងទៀត", MICNONE = "រកមិនឃើញ Microphone ទេ — សូមភ្ជាប់ Microphone ឬកាស រួចចុចម្តងទៀត";
 const canRec = () => !!((window.AudioContext || window.webkitAudioContext) && window.WebSocket && navigator.mediaDevices?.getUserMedia);
-const byGemini = (lang) => !speech() || (IOS && lang === "km-KH");
+// One microphone for both languages, through Gemini. The browser's own speech service knows one language at a time, so it is only the spare.
+let gemDown = false;
+const byGemini = (lang) => lang === "mix";
+const micLangs = () => (canRec() && !(gemDown && speech() && !IOS) ? [["mix", "និយាយខ្មែរ / English"]] : speech() ? LANGS : []);
 // Every browser on iPhone and iPad uses Apple's speech service, which has no Khmer.
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 const NOSOUND = "មិនឮសំឡេងទេ — សូមពិនិត្យថា Microphone បានភ្ជាប់ និងមិនបានបិទសំឡេង";
 const speech = () => window.SpeechRecognition || window.webkitSpeechRecognition;
 const MICHINT = "ចុច រួចនិយាយ អក្សរនឹងចេញក្នុងប្រអប់";
 let voice = null, micMsg = "";
-const recText = (v) => (v.st === "rec" ? `● កំពុងស្តាប់… សូមនិយាយ រួចចុច «ឈប់» (នៅសល់ ${km(v.left)} វិនាទី)` : v.st === "busy" ? "កំពុងប្តូរសំឡេងទៅជាអក្សរ… សូមរង់ចាំបន្តិច" : "សូមចុច Allow ដើម្បីប្រើ Microphone");
+const recText = (v) => (v.st === "rec" && v.lost ? `● កំពុងថត… សូមបន្តនិយាយ អក្សរនឹងចេញពេលចុច «ឈប់» (នៅសល់ ${km(v.left)} វិនាទី)` : v.st === "rec" ? `● កំពុងស្តាប់… សូមនិយាយ រួចចុច «ឈប់» (នៅសល់ ${km(v.left)} វិនាទី)` : v.st === "busy" ? "កំពុងប្តូរសំឡេងទៅជាអក្សរ… សូមរង់ចាំបន្តិច" : "សូមចុច Allow ដើម្បីប្រើ Microphone");
 function micHTML(k) {
-  const langs = LANGS.filter(([c]) => !byGemini(c) || canRec());
+  const langs = micLangs();
   if (!langs.length) return `<small>ចង់និយាយជំនួសការវាយ? សូមបើកទំព័រនេះក្នុង Chrome ឬ Edge</small>`;
   const v = voice && voice.k === k ? voice : null, on = v && v.st !== "busy" ? v.lang : "", busy = v && v.st === "busy";
   const hint = MICHINT + (langs.some(([c]) => byGemini(c)) ? "។ សំឡេងត្រូវផ្ញើទៅ Google Gemini — កុំនិយាយព័ត៌មានសម្ងាត់" : "");
@@ -994,6 +997,7 @@ function toWav(pcm) {
   return b64(all);
 }
 function b64(a) { const u = new Uint8Array(a.buffer, a.byteOffset, a.byteLength); let s = ""; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); }
+const PARTLY = "អក្សរអាចមិនគ្រប់ទេ — សូមពិនិត្យ ហើយបន្ថែម";
 const NOKEY = "មុខងារនេះមិនទាន់រៀបចំរួចទេ — សូមវាយអក្សរ";
 const LIVE = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=";
 // A pass for one live session takes the server a few seconds and must be used within 2 minutes, so one is fetched while the form is being filled in.
@@ -1005,18 +1009,32 @@ function voicePass(lang) {
   }
   return pass;
 }
-document.addEventListener("focusin", () => { if (IOS && !voice && document.querySelector('[data-lang="km-KH"]')) voicePass("km-KH"); });
+document.addEventListener("focusin", () => { if (!voice && document.querySelector('[data-lang="mix"]')) voicePass("mix"); });
 async function recStart(k, lang) {
   micCancel();
   const v = (voice = { k, lang, gem: 1, st: "ask", left: RECMAX }), type = S.type;
-  const base = String(S.f[k] || "").replace(/\s+$/, ""), pcm = [], finals = [];
+  const base = String(S.f[k] || "").replace(/\s+$/, ""), pcm = [], finals = [], parts = [];
   // Made inside the tap: iPhone keeps the sound off otherwise.
   const ctx = new (window.AudioContext || window.webkitAudioContext)();
-  let stream, node, ws, tick = 0, wait = 0, sent = 0, open = false, dead = false, ended = false, done = false, partial = "";
+  let stream, node, ws, tick = 0, wait = 0, sent = 0, open = false, dead = false, ended = false, done = false;
   const quiet = () => { clearInterval(tick); if (node) { node.onaudioprocess = null; node.disconnect(); node = null; } stream?.getTracks().forEach((t) => t.stop()); if (ctx.state !== "closed") ctx.close().catch(() => {}); };
   v.off = () => { done = true; clearTimeout(wait); quiet(); try { ws?.close(); } catch (e) {} };
   micMsg = ""; drawMic(k); ctx.resume?.();
-  const said = () => [...finals, partial].filter(Boolean).join(" ");
+  // Khmer is written without a space between words.
+  const tidy = (t) => t.replace(/\s+/g, " ").replace(/([\u1780-\u17ff]) (?=[\u1780-\u17ff])/g, "$1").replace(/([A-Za-z0-9.,!?])(?=[\u1780-\u17b3])/g, "$1 ").replace(/([\u1780-\u17ff])(?=[A-Za-z])/g, "$1 ").trim();
+  const said = () => tidy([...finals, ...parts].join(" "));
+  const bare = (t) => t.replace(/\s+/g, "");
+  // A guess that starts over is a new sentence, unless it only drops the beginning of the last one.
+  const guess = (t) => {
+    const was = bare(parts[parts.length - 1] || ""), now = bare(t);
+    if (!now) return;
+    if (was && !(was.length > 7 && now.length < was.length * 0.6 && !was.endsWith(now))) parts.pop();
+    parts.push(t);
+  };
+  // One final text may cover several guesses, or only the first of them: the others stay until their own.
+  // When the language changes without a pause, a final text can leave one language out; then the fuller guess is kept.
+  const fuller = (t, g) => (bare(t).length < bare(g).length * 0.7 ? g : t);
+  const settle = (t) => { if (!bare(t)) return; let g = ""; while (parts.length && bare(g).length < bare(t).length * 0.7) g += " " + parts.shift(); finals.push(fuller(t, g)); };
   const put = (text) => {
     if (S.type !== type || S.sent) return;
     const el = document.getElementById("f_" + k);
@@ -1033,11 +1051,13 @@ async function recStart(k, lang) {
       if (!wav) return micEnd(v, NOSOUND);
       const text = await Promise.race([gas("transcribe", wav, lang), new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 60000))]);
       if (voice !== v) return;
-      if (text) put(text);
-      micEnd(v, text ? "" : NOSOUND);
+      const best = fuller(text || "", said());
+      if (best) put(tidy(best));
+      micEnd(v, !best ? NOSOUND : best === text ? "" : PARTLY);
     } catch (e) {
       const m = String(e?.message || e);
-      micEnd(v, /no key/.test(m) ? NOKEY : /limit/.test(m) ? "ប្រើអស់កម្រិតសម្រាប់ពេលនេះហើយ — សូមសាកម្តងទៀតពេលក្រោយ ឬវាយអក្សរ" : "មិនអាចប្តូរសំឡេងទៅជាអក្សរបានទេ — សូមសាកម្តងទៀត ឬវាយអក្សរ");
+      if (/no key|limit/.test(m)) gemDown = true;
+      micEnd(v, said() ? PARTLY : /no key/.test(m) ? NOKEY : /limit/.test(m) ? "ប្រើអស់កម្រិតសម្រាប់ពេលនេះហើយ — សូមសាកម្តងទៀតពេលក្រោយ ឬវាយអក្សរ" : "មិនអាចប្តូរសំឡេងទៅជាអក្សរបានទេ — សូមសាកម្តងទៀត ឬវាយអក្សរ");
     }
   };
   const later = (ms) => { clearTimeout(wait); wait = setTimeout(finish, ms); };
@@ -1046,10 +1066,10 @@ async function recStart(k, lang) {
     if (!open || dead) return;
     while (sent < pcm.length) ws.send(JSON.stringify({ realtimeInput: { audio: { data: b64(pcm[sent++]), mimeType: "audio/pcm;rate=16000" } } }));
     if (v.st === "busy" && !ended) { ended = true; ws.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } })); // Nothing pending: the words so far are already the final ones.
-      later(partial || !said() ? 2500 : 1200); }
+      later(parts.length || !said() ? 2500 : 1200); }
   };
   // Without the live connection the recording goes on, and all of it is sent to the server at the end.
-  const lost = () => { if (done || dead) return; dead = true; if (v.st === "busy") finish(); };
+  const lost = () => { if (done || dead) return; dead = v.lost = true; if (v.st === "busy") finish(); };
   const connect = async () => {
     try {
       const p = await voicePass(lang).get;
@@ -1063,13 +1083,13 @@ async function recStart(k, lang) {
         const m = JSON.parse(typeof e.data === "string" ? e.data : new TextDecoder().decode(e.data)), c = m.serverContent || {};
         if (m.setupComplete) { open = true; flush(); }
         const last = c.inputTranscription?.text, now = c.interimInputTranscription?.text;
-        if (last != null) { if (last.trim()) finals.push(last.trim()); partial = ""; } else if (now != null) partial = now.trim();
+        if (last != null) settle(last); if (now != null) guess(now);
         if (last != null || now != null) put(said());
         if (ended) later(last != null || c.generationComplete ? 500 : 2500);
       };
     } catch (e) {
       pass = null;
-      if (/no key/.test(e?.message || e) && voice === v) { micEnd(v, NOKEY); return v.off(); }
+      if (/no key/.test(e?.message || e) && voice === v) { gemDown = true; micEnd(v, NOKEY); return v.off(); }
       lost();
     }
   };
